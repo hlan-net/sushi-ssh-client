@@ -47,6 +47,10 @@ class GitHubIssueClient(
         }
 
         val connection = URI(ISSUES_URL).toURL().openConnection() as HttpURLConnection
+        // HttpURLConnection has no timeout by default: on a stalled network the request would
+        // never return and the user would never get a result for the feedback they sent.
+        connection.connectTimeout = TIMEOUT_MS
+        connection.readTimeout = TIMEOUT_MS
         connection.requestMethod = "POST"
         connection.setRequestProperty("Authorization", "Bearer $token")
         connection.setRequestProperty("Accept", "application/vnd.github+json")
@@ -84,6 +88,7 @@ class GitHubIssueClient(
         private const val ISSUES_URL = "https://api.github.com/repos/hlan-net/sushi-ssh-client/issues"
         private const val LABEL = "from-app"
         private const val TITLE_MAX_LENGTH = 80
+        private const val TIMEOUT_MS = 15_000
     }
 }
 
