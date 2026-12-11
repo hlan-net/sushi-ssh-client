@@ -76,7 +76,7 @@ class CommandSafetyTest {
 
     @Test
     fun safePattern_journalctlWithFlags() {
-        assertEquals(SafetyLevel.SAFE, CommandSafety.classify("journalctl -u nginx -f"))
+        assertEquals(SafetyLevel.SAFE, CommandSafety.classify("journalctl -u nginx -n 50"))
     }
 
     @Test
@@ -321,5 +321,36 @@ class CommandSafetyTest {
         assertSafe("ip route")
         assertSafe("ifconfig eth0")
         assertSafe("journalctl -u nginx --since today")
+    }
+
+    @Test
+    fun commandsThatNeverExit_areNotAutoExecuted() {
+        assertConfirm("tail -f /var/log/syslog")
+        assertConfirm("tail -n 20 -F app.log")
+        assertConfirm("tail -fn20 app.log")
+        assertConfirm("tail --follow=name app.log")
+        assertConfirm("journalctl -u nginx -f")
+        assertConfirm("journalctl -xef")
+        assertConfirm("journalctl --follow")
+        assertConfirm("docker logs -f web")
+        assertConfirm("docker logs --follow web")
+        assertConfirm("ping example.com")
+        assertConfirm("ping -i 2 example.com")
+        assertConfirm("top")
+        assertConfirm("top -b")
+        assertConfirm("ls; tail -f app.log")
+    }
+
+    @Test
+    fun boundedFormsOfThoseCommands_staySafe() {
+        assertSafe("tail -n 20 app.log")
+        assertSafe("tail app-follow.log")
+        assertSafe("journalctl -u nginx -n 50 --no-pager")
+        assertSafe("journalctl -u app-frontend --since -1h")
+        assertSafe("docker logs --tail 50 web")
+        assertSafe("ping -c 4 example.com")
+        assertSafe("ping -c4 example.com")
+        assertSafe("top -bn1")
+        assertSafe("top -b -n 1 | head -20")
     }
 }

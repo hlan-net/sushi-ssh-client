@@ -190,8 +190,11 @@ object CommandSafety {
             "history"
         )
 
+        val args = command.split(whitespace).drop(1)
+        if (runsUntilInterrupted(firstWord, args)) return false
+
         if (safeCommands.contains(firstWord)) {
-            return !hasUnsafeArguments(firstWord, command.split(whitespace).drop(1))
+            return !hasUnsafeArguments(firstWord, args)
         }
 
         // Safe command patterns
@@ -256,6 +259,25 @@ object CommandSafety {
         "ifconfig", "iwconfig" -> args.count { !it.startsWith("-") } > 1
         else -> false
     }
+
+    /**
+     * Whether [command] with [args] never exits on its own. Auto-execution runs on an exec
+     * channel with nobody to press Ctrl-C, so such a command only blocks the conversation until
+     * the timeout and then returns nothing: `tail -f`, `journalctl -f`, `docker logs -f`, `ping`
+     * without a count, and `top` unless it is in batch mode with an iteration limit.
+     */
+    private fun runsUntilInterrupted(command: String, args: List<String>): Boolean = when (command) {
+        "tail", "journalctl" -> args.any { it.startsWith("--follow") || isShortFlagWith(it, 'f') }
+        "docker" -> args.firstOrNull() == "logs" &&
+            args.any { it.startsWith("--follow") || isShortFlagWith(it, 'f') }
+        "ping" -> args.none { it.startsWith("--count") || isShortFlagWith(it, 'c') }
+        "top" -> !(args.any { isShortFlagWith(it, 'b') } && args.any { isShortFlagWith(it, 'n') })
+        else -> false
+    }
+
+    /** `-f`, and clusters that include it such as `-xef` or `-fn20`; not `--long-options`. */
+    private fun isShortFlagWith(arg: String, flag: Char): Boolean =
+        arg.length >= 2 && arg[0] == '-' && arg[1] != '-' && flag in arg
 
     /**
      * Get a human-readable explanation of why a command was classified as it was.
