@@ -75,42 +75,9 @@ class PersonaClient(private val sshClient: TerminalBackend) {
     }
 
     /**
-     * Get the cached SUSHI.md content. Returns null if not initialized.
-     */
-    fun getSushiMdContent(): String? = sushiMdContent
-
-    /**
      * Get the system identity name (extracted from SUSHI.md or hostname).
      */
     fun getSystemIdentity(): String? = systemIdentity
-
-    /**
-     * Profile the target system to gather basic information.
-     * Can be used to populate initial SUSHI.md or update existing one.
-     */
-    suspend fun profileSystem(): SystemProfile? = withContext(Dispatchers.IO) {
-        return@withContext try {
-            val scriptPath = "~/.config/sushi/scripts/profile_system.sh"
-            val checkResult = sshClient.execCommand("test -x $scriptPath && echo 'EXISTS' || echo 'NOT_FOUND'")
-
-            if (checkResult.message.contains("NOT_FOUND")) {
-                Log.w(TAG, "Profile script not found")
-                return@withContext null
-            }
-
-            val result = sshClient.execCommand("$scriptPath 2>/dev/null")
-            if (!result.success) {
-                Log.w(TAG, "Profile script execution failed: ${result.message}")
-                return@withContext null
-            }
-
-            // Parse JSON output
-            parseSystemProfile(result.message)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error profiling system", e)
-            null
-        }
-    }
 
     /**
      * Build a default persona template when SUSHI.md doesn't exist.
@@ -184,36 +151,6 @@ This is a minimal default persona. To enable full AI assistance:
         return "Unknown System"
     }
 
-    /**
-     * Parse system profile JSON output from profile_system.sh script.
-     */
-    private fun parseSystemProfile(json: String): SystemProfile? {
-        return try {
-            // Simple JSON parsing (could use org.json.JSONObject for more robust parsing)
-            SystemProfile(
-                osName = extractJsonField(json, "os_name"),
-                hardware = extractJsonField(json, "hardware"),
-                cpuCores = extractJsonField(json, "cpu_cores")?.toIntOrNull() ?: 0,
-                memoryTotal = extractJsonField(json, "memory_total"),
-                diskTotal = extractJsonField(json, "disk_total"),
-                hostname = extractJsonField(json, "hostname"),
-                kernel = extractJsonField(json, "kernel"),
-                uptime = extractJsonField(json, "uptime"),
-                temperature = extractJsonField(json, "temperature"),
-                isRaspberryPi = extractJsonField(json, "is_raspberry_pi") == "true"
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to parse system profile", e)
-            null
-        }
-    }
-
-    private fun extractJsonField(json: String, field: String): String? {
-        val regex = Regex(""""$field":\s*"([^"]*)"?""")
-        val match = regex.find(json)
-        return match?.groupValues?.get(1)
-    }
-
     companion object {
         private const val TAG = "PersonaClient"
     }
@@ -228,20 +165,4 @@ data class PersonaInitResult(
     val systemIdentity: String?,
     val message: String,
     val isDefault: Boolean = false
-)
-
-/**
- * System profile information gathered from the target system.
- */
-data class SystemProfile(
-    val osName: String?,
-    val hardware: String?,
-    val cpuCores: Int,
-    val memoryTotal: String?,
-    val diskTotal: String?,
-    val hostname: String?,
-    val kernel: String?,
-    val uptime: String?,
-    val temperature: String?,
-    val isRaspberryPi: Boolean
 )
