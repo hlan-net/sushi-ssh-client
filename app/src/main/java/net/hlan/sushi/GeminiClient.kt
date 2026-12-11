@@ -148,10 +148,13 @@ class GeminiClient(
     }
 
     private fun createApiKeyConnection(apiKey: String, baseUrl: String): HttpURLConnection {
-        val url = URI.create("$baseUrl?key=$apiKey").toURL()
+        // The key goes in a header, not the query string: a URL ends up in proxy logs and in
+        // the message of any exception thrown while connecting.
+        val url = URI.create(baseUrl).toURL()
         return (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty(GeminiModelCatalog.API_KEY_HEADER, apiKey)
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             doOutput = true
