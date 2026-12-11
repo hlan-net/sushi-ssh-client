@@ -1,5 +1,7 @@
 package net.hlan.sushi
 
+import java.util.concurrent.CopyOnWriteArrayList
+
 /**
  * Singleton holder for the active terminal session.
  * Keeps a typed SshClient reference alongside the TerminalBackend so that
@@ -7,10 +9,15 @@ package net.hlan.sushi
  * without being forced onto the interface.
  */
 object TerminalSessionHolder {
-    private var activeBackend: TerminalBackend? = null
-    private var activeSshClient: SshClient? = null
-    private var activeHostConfig: SshConnectionConfig? = null
-    private var connectionListeners = mutableListOf<ConnectionListener>()
+    // Written on the main thread, read from IO coroutines (ConversationViewModel) and the
+    // foreground service, so the references are volatile.
+    @Volatile private var activeBackend: TerminalBackend? = null
+    @Volatile private var activeSshClient: SshClient? = null
+    @Volatile private var activeHostConfig: SshConnectionConfig? = null
+
+    // Copy-on-write: a listener may add or remove listeners (itself included) from inside a
+    // callback, which would throw ConcurrentModificationException on a plain list mid-iteration.
+    private val connectionListeners = CopyOnWriteArrayList<ConnectionListener>()
 
     fun setActiveConnection(backend: TerminalBackend, config: SshConnectionConfig) {
         activeBackend = backend

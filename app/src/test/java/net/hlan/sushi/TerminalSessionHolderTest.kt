@@ -80,4 +80,29 @@ class TerminalSessionHolderTest {
         TerminalSessionHolder.setActiveConnection(backend, config)
         assertEquals("a removed listener must not be notified again", 1, connectedCount)
     }
+
+    @Test
+    fun listener_mayRemoveItselfFromInsideACallback() {
+        var laterListenerNotified = false
+        val oneShot = object : TerminalSessionHolder.ConnectionListener {
+            override fun onConnected() { TerminalSessionHolder.removeListener(this) }
+            override fun onDisconnected() = Unit
+        }
+        val later = object : TerminalSessionHolder.ConnectionListener {
+            override fun onConnected() { laterListenerNotified = true }
+            override fun onDisconnected() = Unit
+        }
+        TerminalSessionHolder.addListener(oneShot)
+        TerminalSessionHolder.addListener(later)
+
+        try {
+            // A plain list threw ConcurrentModificationException here.
+            TerminalSessionHolder.setActiveConnection(backend, config)
+
+            assertTrue("listeners after the removed one still hear the event", laterListenerNotified)
+        } finally {
+            TerminalSessionHolder.removeListener(oneShot)
+            TerminalSessionHolder.removeListener(later)
+        }
+    }
 }
