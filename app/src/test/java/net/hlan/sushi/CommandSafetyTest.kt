@@ -353,4 +353,13 @@ class CommandSafetyTest {
         assertSafe("top -bn1")
         assertSafe("top -b -n 1 | head -20")
     }
+
+    @Test
+    fun blockedCommands_spelledWithQuotesOrBackslashes_areStillBlocked() {
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("re'boot'"))
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("sudo \"shut\"down -h now"))
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("power\\off"))
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("rm -rf '/'"))
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("ls; mk'fs'.ext4 /dev/sda1"))
+    }
 }

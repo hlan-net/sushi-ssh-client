@@ -147,8 +147,11 @@ object CommandSafety {
             "yum autoremove"
         )
 
+        // The shell removes quotes and backslashes before it runs a word, so `re'boot'` and
+        // `shut\down` are the same commands as their plain spellings; match those too.
+        val unquoted = command.filterNot { it == '\'' || it == '"' || it == '\\' }
         return blockedPatterns.any { pattern ->
-            command.contains(pattern)
+            command.contains(pattern) || unquoted.contains(pattern)
         }
     }
 
