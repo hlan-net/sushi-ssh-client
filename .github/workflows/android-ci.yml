@@ -58,7 +58,11 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-report
-          path: app/build/reports/tests/testDebugUnitTest/
+          # testBuildType is minifiedDebug, so the only unit-test task is
+          # testMinifiedDebugUnitTest ("testDebugUnitTest" above resolves to it by Gradle's
+          # abbreviated task names) and the report is written under that name. Upload the
+          # parent directory so the artifact does not depend on the variant name.
+          path: app/build/reports/tests/
 
       - name: Assemble debug
         run: ./gradlew assembleDebug

@@ -21,6 +21,8 @@ Sushi is an Android SSH client (package `net.hlan.sushi`, min SDK 26, target SDK
 
 Lint reports go to `app/build/reports/`.
 
+`testBuildType` is `minifiedDebug`, so the only unit-test and instrumented-test tasks that exist are `testMinifiedDebugUnitTest` and `connectedMinifiedDebugAndroidTest`. The `…Debug…` names above work because Gradle resolves them as abbreviations; reports and results are written under the real names (`app/build/reports/tests/testMinifiedDebugUnitTest/`, `app/build/test-results/testMinifiedDebugUnitTest/`).
+
 ## Machine-specific setup
 
 - `local.properties` is gitignored; set `sdk.dir=/absolute/path/to/sdk` on each machine.

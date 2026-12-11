@@ -16,7 +16,7 @@ Sushi is an Android SSH client. Package `net.hlan.sushi`, single Gradle module `
   -Pandroid.testInstrumentationRunnerArguments.class=net.hlan.sushi.JschRuntimeTest
 ```
 
-Reports: `app/build/reports/`. Version overrides: `-PversionCode=...`, `-PversionName=...`.
+Reports: `app/build/reports/`. `testBuildType` is `minifiedDebug`, so the tasks that actually exist are `testMinifiedDebugUnitTest` and `connectedMinifiedDebugAndroidTest`; the `…Debug…` names above resolve to them as Gradle abbreviations, and reports/results are written under the real names (`app/build/reports/tests/testMinifiedDebugUnitTest/`). Version overrides: `-PversionCode=...`, `-PversionName=...`.
 
 ## Machine setup (non-obvious)
 
