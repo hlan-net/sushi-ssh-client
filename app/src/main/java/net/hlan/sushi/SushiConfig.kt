@@ -56,10 +56,8 @@ object SushiConfig {
     fun shellQuotePath(path: String): String {
         return when {
             path == "~" -> "~"
-            path.startsWith("~/") -> "~/${singleQuote(path.removePrefix("~/"))}"
-            else -> singleQuote(path)
+            path.startsWith("~/") -> "~/${ShellUtils.shellQuote(path.removePrefix("~/"))}"
+            else -> ShellUtils.shellQuote(path)
         }
     }
-
-    private fun singleQuote(value: String): String = "'${value.replace("'", "'\\''")}'"
 }
