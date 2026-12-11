@@ -747,10 +747,10 @@ $continuation
                 val shellLogPath = SushiConfig.shellQuotePath(logPath)
                 currentLogShellPath = shellLogPath
 
-                val safeIdentity = (systemIdentity ?: "Unknown").replace("'", "'\\''")
+                val quotedIdentity = ShellUtils.shellQuote(systemIdentity ?: "Unknown")
                 val cmd = "mkdir -p $shellDir && " +
                     "printf '=== Sushi AI Conversation Log ===\\nSystem: %s\\n" +
-                    "========================================\\n\\n' '$safeIdentity' > $shellLogPath"
+                    "========================================\\n\\n' $quotedIdentity > $shellLogPath"
 
                 val result = backend.execCommand(cmd)
                 if (!result.success) {
@@ -810,12 +810,9 @@ $continuation
                     append("\n")
                 }
                 
-                // Escape single quotes for POSIX shell single-quote strings.
-                val escapedEntry = logEntry.replace("'", "'\\''")
-
                 // Use execCommand so that append failures surface as errors rather than
                 // silently mixing into the interactive PTY stream.
-                backend.execCommand("printf '%s' '$escapedEntry' >> $shellLogPath")
+                backend.execCommand("printf '%s' ${ShellUtils.shellQuote(logEntry)} >> $shellLogPath")
                 
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to write to log file", e)
