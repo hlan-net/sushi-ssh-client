@@ -25,6 +25,29 @@ object CommandSafety {
         "python", "python2", "python3", "perl", "ruby", "node", "nodejs"
     )
 
+    // Redirections that cannot write a file: discarding a stream (`2>/dev/null`, `&>/dev/null`)
+    // and duplicating a descriptor (`2>&1`). Removed before the checks below so that the `>` and
+    // `&` in them are not mistaken for a file write or a background operator.
+    private val harmlessRedirect = Regex("[0-9&]?>>?\\s*/dev/null(?![^\\s;|&)])|[0-9]?>&[0-9]")
+
+    // Constructs the per-segment first-word check cannot see into: command substitution
+    // (`$(…)`, backticks), process substitution (`<(…)`, `>(…)`) and writing to a file (`>`,
+    // `>>`). `echo $(rm -r ~/x)` and `cat a > /etc/b` both start with a read-only command.
+    private val opaqueConstruct = Regex("\\$\\(|`|<\\(|>")
+
+    // `&&`, `||`, `;`, `|`, a lone `&` (background) and a newline all start a new command.
+    private val segmentSeparator = Regex("&&|\\|\\||[;|&\\n]")
+
+    private val whitespace = Regex("\\s+")
+
+    private val findActions = setOf(
+        "-exec", "-execdir", "-ok", "-okdir", "-delete",
+        "-fprint", "-fprint0", "-fprintf", "-fls"
+    )
+    private val ipMutations = setOf(
+        "add", "del", "delete", "set", "flush", "change", "replace", "append", "prepend"
+    )
+
     /**
      * Classify a command's safety level.
      *
@@ -32,11 +55,17 @@ object CommandSafety {
      * multi-token patterns (e.g. the fork-bomb `:(){ :|:& };:`) remain
      * detectable even though they contain shell operators.
      *
-     * After the blocked check the command is split on `;`, `&&`, `||`, and `|`
-     * so that a safe-looking first segment cannot hide a non-safe second one
+     * After the blocked check the command is split on `;`, `&&`, `||`, `|`, a lone `&`
+     * and newlines so that a safe-looking first segment cannot hide a non-safe second one
      * (e.g. `ls && apt-get install foo` → CONFIRM, not SAFE).
      * Any segment whose first word is a shell interpreter is BLOCKED regardless
      * of how it was reached (catches `curl … | bash` patterns).
+     *
+     * SAFE means auto-executed, so it is granted narrowly: a command that substitutes another
+     * command's output, writes to a file, or passes a read-only tool an argument that makes it
+     * run or change something (`find -delete`, `env <command>`, `ip link set …`) is CONFIRM.
+     * The classification is a heuristic over the command text, not a shell parser — quoted
+     * operators are treated as operators, which errs towards asking.
      *
      * @param command The shell command to classify
      * @return SafetyLevel indicating whether the command is safe, needs confirmation, or is blocked
@@ -48,8 +77,9 @@ object CommandSafety {
         if (isBlocked(normalized)) return SafetyLevel.BLOCKED
 
         // Split on common shell operators and inspect each segment.
-        val segments = normalized
-            .split(Regex("&&|\\|\\||[;|]"))
+        val withoutHarmlessRedirects = harmlessRedirect.replace(normalized, " ")
+        val segments = withoutHarmlessRedirects
+            .split(segmentSeparator)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
 
@@ -61,7 +91,7 @@ object CommandSafety {
             if (firstWord in shellInterpreters) return SafetyLevel.BLOCKED
         }
 
-
+        if (opaqueConstruct.containsMatchIn(withoutHarmlessRedirects)) return SafetyLevel.CONFIRM
         if (segments.any { !isSafe(it) }) return SafetyLevel.CONFIRM
         return SafetyLevel.SAFE
     }
@@ -161,7 +191,7 @@ object CommandSafety {
         )
 
         if (safeCommands.contains(firstWord)) {
-            return true
+            return !hasUnsafeArguments(firstWord, command.split(whitespace).drop(1))
         }
 
         // Safe command patterns
@@ -172,8 +202,8 @@ object CommandSafety {
             Regex("^systemctl\\s+is-active"),
             Regex("^systemctl\\s+is-enabled"),
             
-            // journalctl (read logs)
-            Regex("^journalctl"),
+            // journalctl (read logs; --vacuum-*, --rotate and --flush change the journal)
+            Regex("^journalctl(?!.*\\s--(?:vacuum|rotate|flush))"),
             
             // Raspberry Pi monitoring commands
             Regex("^vcgencmd\\s+measure_temp"),
@@ -204,6 +234,27 @@ object CommandSafety {
         )
 
         return safePatterns.any { pattern -> pattern.containsMatchIn(command) }
+    }
+
+    /**
+     * Whether [args] turn the otherwise read-only [command] into one that runs another command
+     * or changes the system, so it must not be auto-executed.
+     */
+    private fun hasUnsafeArguments(command: String, args: List<String>): Boolean = when (command) {
+        // `env FOO=1 some-command` runs some-command; only printing the environment is safe.
+        "env" -> args.isNotEmpty()
+        "find" -> args.any { it in findActions }
+        "sort" -> args.any { it == "-o" || it.startsWith("--output") }
+        "date" -> args.any { it == "-s" || it.startsWith("--set") }
+        // `hostname <name>` sets the name, as do -b/--boot and -F <file>/--file (the file
+        // operand of -F is caught as a non-flag argument).
+        "hostname" -> args.any {
+            !it.startsWith("-") || it == "-b" || it == "--boot" || it.startsWith("--file")
+        }
+        "ip" -> args.any { it in ipMutations }
+        // Beyond naming one interface, arguments configure it (`ifconfig eth0 down`).
+        "ifconfig", "iwconfig" -> args.count { !it.startsWith("-") } > 1
+        else -> false
     }
 
     /**

