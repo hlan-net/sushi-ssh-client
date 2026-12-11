@@ -26,7 +26,9 @@ class GeminiTranscriptDatabaseHelper(context: Context) :
 
     init {
         CoroutineScope(Dispatchers.IO).launch {
-            refreshSessionsFlow()
+            // Nothing above this scope handles a failure, so an unreadable database would
+            // otherwise crash the app from a background thread; the list just stays empty.
+            runCatching { refreshSessionsFlow() }
         }
     }
 
