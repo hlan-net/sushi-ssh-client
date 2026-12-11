@@ -14,8 +14,13 @@ The format is based on Keep a Changelog and follows semantic versioning.
 - **The AI no longer auto-runs commands that only start read-only**: `CommandSafety` judged each segment by its first word, so `ls & rm -r x`, `echo $(…)`, `echo x > file`, `env <command>`, `find … -delete` and similar were SAFE and ran without a question. They are CONFIRM now; `2>/dev/null` and `2>&1` stay SAFE, and nothing became more permissive.
 - **Sending feedback could wait forever**: the GitHub issue request had no connect or read timeout; it now gives up after 15 s like the sign-in requests.
 - **A connection listener can unregister from inside its own callback**: `TerminalSessionHolder` no longer throws `ConcurrentModificationException` when it does.
+- **The Gemini API key is no longer part of the request URL**: with an API key (not Google sign-in), the key was sent as `?key=…` on both the model list and the generate request, where a proxy log or a connection error message could record it. It now travels in the `x-goog-api-key` header.
+- **The AI no longer auto-runs commands that never exit**: `tail -f`, `journalctl -f`, `docker logs -f`, `ping` without `-c` and `top` outside `-b -n` were SAFE, ran with nobody to interrupt them, and came back empty after the 30 s timeout. They are CONFIRM now; `tail -n`, `ping -c 4` and `top -bn1` stay SAFE.
+- **Blocked commands stay blocked when spelled with quotes**: `re'boot'`, `"shut"down` and `power\off` were only CONFIRM; they are BLOCKED like the plain spellings.
+- **An unreadable Gemini history database no longer crashes the app at start**: the first load of the session list ran in a scope with nothing to catch its failure.
 
 ### Changed
+- **Faster settings and Gemini history**: the encrypted preferences are opened once per process instead of on every read of a settings class, and the Gemini session list is one query instead of one per session.
 - **Dependencies**: removed `com.jcraft:jzlib` 1.1.3, which nothing used.
 
 ## [0.9.0] - 2026-11-24
