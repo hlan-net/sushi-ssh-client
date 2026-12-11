@@ -8,7 +8,11 @@ import java.nio.charset.CodingErrorAction
 import java.util.concurrent.TimeUnit
 
 class LocalShellBackend(private val context: Context) : TerminalBackend {
+    // Written by connect()/disconnect() and read by whichever thread sends input or resizes.
+    @Volatile
     private var nativeHandle: Long = 0L
+
+    @Volatile
     private var readerThread: Thread? = null
 
     override fun connect(
