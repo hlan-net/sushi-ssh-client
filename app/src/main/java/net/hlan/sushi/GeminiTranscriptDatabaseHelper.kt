@@ -120,13 +120,19 @@ class GeminiTranscriptDatabaseHelper(context: Context) :
         val cursor = readableDatabase.rawQuery(
             """
             SELECT
-                $COL_SESSION_ID,
+                t.$COL_SESSION_ID AS $COL_SESSION_ID,
                 MAX($COL_HOST_LABEL) AS host_label,
                 COUNT(*) AS turn_count,
                 MIN($COL_TIMESTAMP) AS started_at,
-                MAX($COL_TIMESTAMP) AS last_activity_at
-            FROM $TABLE
-            GROUP BY $COL_SESSION_ID
+                MAX($COL_TIMESTAMP) AS last_activity_at,
+                (
+                    SELECT earliest.$COL_USER_MESSAGE FROM $TABLE AS earliest
+                    WHERE earliest.$COL_SESSION_ID = t.$COL_SESSION_ID
+                    ORDER BY earliest.$COL_TIMESTAMP ASC, earliest.$COL_ID ASC
+                    LIMIT 1
+                ) AS first_message
+            FROM $TABLE AS t
+            GROUP BY t.$COL_SESSION_ID
             ORDER BY last_activity_at DESC
             """.trimIndent(),
             null
@@ -137,13 +143,13 @@ class GeminiTranscriptDatabaseHelper(context: Context) :
             val countIdx = it.getColumnIndexOrThrow("turn_count")
             val startIdx = it.getColumnIndexOrThrow("started_at")
             val lastIdx = it.getColumnIndexOrThrow("last_activity_at")
+            val firstMessageIdx = it.getColumnIndexOrThrow("first_message")
             while (it.moveToNext()) {
-                val sessionId = it.getString(sessionIdx)
                 sessions.add(
                     GeminiTranscriptSessionSummary(
-                        sessionId = sessionId,
+                        sessionId = it.getString(sessionIdx),
                         hostLabel = if (it.isNull(hostLabelIdx)) null else it.getString(hostLabelIdx),
-                        firstMessage = firstMessageFor(sessionId).orEmpty(),
+                        firstMessage = if (it.isNull(firstMessageIdx)) "" else it.getString(firstMessageIdx),
                         turnCount = it.getInt(countIdx),
                         startedAt = it.getLong(startIdx),
                         lastActivityAt = it.getLong(lastIdx)
@@ -152,22 +158,6 @@ class GeminiTranscriptDatabaseHelper(context: Context) :
             }
         }
         return sessions
-    }
-
-    private fun firstMessageFor(sessionId: String): String? {
-        val cursor = readableDatabase.query(
-            TABLE,
-            arrayOf(COL_USER_MESSAGE),
-            "$COL_SESSION_ID = ?",
-            arrayOf(sessionId),
-            null,
-            null,
-            "$COL_TIMESTAMP ASC, $COL_ID ASC",
-            "1"
-        )
-        cursor.use {
-            return if (it.moveToFirst()) it.getString(0) else null
-        }
     }
 
     fun deleteSession(sessionId: String): Int {
