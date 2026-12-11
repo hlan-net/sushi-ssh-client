@@ -9,6 +9,15 @@ The format is based on Keep a Changelog and follows semantic versioning.
 ### Added
 - **One-time codes and other server sign-in prompts can be answered**: A server asking for a one-time code (2FA, Duo, Vault OTP), several answers in one round, or an answer shown as typed was declined silently over `keyboard-interactive`, and the connection failed as if the password were wrong. Those rounds now open a "Server sign-in" dialog (Figma `node-id=131-2`) naming the host that asks — the target or the jump host — with the server's instruction and one field per prompt, in the server's order and labelled with its own text, hidden unless the server asks for echo. Answers are never stored and the saved password is never prefilled. The stored password still answers a lone `Password:` prompt without the dialog, and a second password prompt after it was rejected is still declined, so a wrong saved password keeps its "wrong credentials" banner. Cancel, Back, or 120 s without an answer declines the round and shows no error; answers the server rejects end in "Sign-in failed — the server did not accept the answers." The method is still offered only to hosts whose login allows a password, so a key-only host that adds a one-time code (`publickey,keyboard-interactive`) is not reached yet. Closes the remaining part of #191.
 
+### Fixed
+- **A Play parameter containing a single quote broke — and could escape — its command**: `ShellUtils.shellQuote` escaped `'` as `'\"'\"'` instead of `'\''`, leaving the quoting unbalanced. A value such as `o'brien` rendered a command the shell rejected, and a crafted value could run text outside the quotes. Values now round-trip through a real shell in `ShellUtilsTest`.
+- **The AI no longer auto-runs commands that only start read-only**: `CommandSafety` judged each segment by its first word, so `ls & rm -r x`, `echo $(…)`, `echo x > file`, `env <command>`, `find … -delete` and similar were SAFE and ran without a question. They are CONFIRM now; `2>/dev/null` and `2>&1` stay SAFE, and nothing became more permissive.
+- **Sending feedback could wait forever**: the GitHub issue request had no connect or read timeout; it now gives up after 15 s like the sign-in requests.
+- **A connection listener can unregister from inside its own callback**: `TerminalSessionHolder` no longer throws `ConcurrentModificationException` when it does.
+
+### Changed
+- **Dependencies**: removed `com.jcraft:jzlib` 1.1.3, which nothing used.
+
 ## [0.9.0] - 2026-11-24
 
 ### Added
