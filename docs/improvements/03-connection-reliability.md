@@ -42,7 +42,10 @@ network blip (Wi-Fi ↔ cellular handover is routine on a phone).
 
 ## 3. `keyboard-interactive`: one-time codes and multi-prompt challenges (P1)
 
-**Status (2026-09): the password case shipped; this finding is what remains — #191.**
+**Status (2026-12): shipped. The password case landed in v0.9.0; one-time codes, several
+prompts and echo-on prompts now open the "Server sign-in" dialog (#191, `CHANGELOG.md`
+Unreleased). Still open: a key-only host that adds a one-time code
+(`publickey,keyboard-interactive`). The text below describes the state before #191.**
 `KeyboardInteractiveUserInfo` answers a single echo-off password prompt with the
 stored password, once per session, so a server offering only
 `keyboard-interactive` (PAM with `PasswordAuthentication no`) authenticates. `SshClientKeyboardInteractiveTest`

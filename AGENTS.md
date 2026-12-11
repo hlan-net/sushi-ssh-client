@@ -57,7 +57,7 @@ Legacy screens keep UI logic in the activity; new and migrated screens put state
 - `PhraseDatabaseHelper` / `PlayDatabaseHelper` — `SQLiteOpenHelper`. `PhraseDatabaseHelper` exposes a `MutableStateFlow` for reactive UI.
 - `ConsoleLogRepository` / `TerminalLogRepository` — session log persistence.
 
-Main UI: `MainActivity` is a `ViewPager2` (Terminal + Plays tabs); `SettingsActivity` is a `ViewPager2` carousel (General/SSH/Gemini/Drive); `TerminalActivity` uses the custom `TerminalView`, which is not rewritten during the migration (a Compose screen wraps it in `AndroidView`). Migration order: the Gemini conversation first (it is an `AlertDialog` in `MainActivity` today), then Settings pages, then the Plays tab, the host list, the Terminal tab last.
+Main UI: `MainActivity` is a `ViewPager2` (Terminal + Plays tabs); `SettingsActivity` is a `ViewPager2` carousel (General/SSH/Gemini/Drive); `TerminalActivity` uses the custom `TerminalView`, which is not rewritten during the migration (a Compose screen wraps it in `AndroidView`). Migration order: the Gemini conversation first (done in v0.9.0 — it was an `AlertDialog` in `MainActivity` and is now `ConversationScreen` + `ConversationViewModel` in `net.hlan.sushi.conversation`, the reference for later migrations), then Settings pages, then the Plays tab, the host list, the Terminal tab last.
 
 ## Threading
 
