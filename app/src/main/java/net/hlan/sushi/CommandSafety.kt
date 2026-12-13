@@ -250,12 +250,19 @@ object CommandSafety {
         // `env FOO=1 some-command` runs some-command; only printing the environment is safe.
         "env" -> args.isNotEmpty()
         "find" -> args.any { it in findActions }
-        "sort" -> args.any { it == "-o" || it.startsWith("--output") }
-        "date" -> args.any { it == "-s" || it.startsWith("--set") }
-        // `hostname <name>` sets the name, as do -b/--boot and -F <file>/--file (the file
-        // operand of -F is caught as a non-flag argument).
+        // The command line is lower-cased before it gets here, so option letters are matched
+        // without their case and a doubtful token counts as unsafe.
+        // sort: -k and -t (and -T) take an operand, so what follows them in a token is not a
+        // flag. -S does too, but it cannot be told from -s here and is left out.
+        "sort" -> args.any { hasShortOption(it, 'o', "kt") || it.startsWith("--output") }
+        // date: -d, -f, -I and -r take an operand.
+        "date" -> args.any { hasShortOption(it, 's', "dfir") || it.startsWith("--set") }
+        // `hostname <name>` sets the name, as do -b/--boot and -F/--file, whether the file
+        // operand of -F is attached (`-F/etc/hostname`) or its own argument. Lower-cased, an
+        // attached -F reads as -f followed by something that is not a cluster of flags.
         "hostname" -> args.any {
-            !it.startsWith("-") || it == "-b" || it == "--boot" || it.startsWith("--file")
+            !it.startsWith("-") || hasShortOption(it, 'b') || hasAttachedOperand(it, 'f', "adfisyv") ||
+                it == "--boot" || it.startsWith("--file")
         }
         "ip" -> args.any { it in ipMutations }
         // Beyond naming one interface, arguments configure it (`ifconfig eth0 down`).
@@ -281,6 +288,32 @@ object CommandSafety {
     /** `-f`, and clusters that include it such as `-xef` or `-fn20`; not `--long-options`. */
     private fun isShortFlagWith(arg: String, flag: Char): Boolean =
         arg.length >= 2 && arg[0] == '-' && arg[1] != '-' && flag in arg
+
+    /**
+     * Whether [arg] is a short-option token that sets [flag]: alone (`-o`), in a cluster (`-ro`)
+     * or with its operand attached (`-oFILE`). Reading stops at the first of [operandFlags],
+     * because the rest of the token is then that option's operand: `-t,o` is not `-o`.
+     */
+    private fun hasShortOption(arg: String, flag: Char, operandFlags: String = ""): Boolean {
+        if (arg.length < 2 || arg[0] != '-' || arg[1] == '-') return false
+        for (index in 1 until arg.length) {
+            val c = arg[index]
+            if (c == flag) return true
+            if (c in operandFlags) return false
+        }
+        return false
+    }
+
+    /**
+     * Whether [arg] is a short-option token in which [flag] is followed by text that is not
+     * just more of the operand-less [otherFlags]: `-f/etc/hostname`, but not `-f` or `-fs`.
+     */
+    private fun hasAttachedOperand(arg: String, flag: Char, otherFlags: String): Boolean {
+        if (arg.length < 3 || arg[0] != '-' || arg[1] == '-') return false
+        val at = arg.indexOf(flag, 1)
+        if (at < 0) return false
+        return arg.substring(at + 1).any { it != flag && it !in otherFlags }
+    }
 
     /**
      * Get a human-readable explanation of why a command was classified as it was.

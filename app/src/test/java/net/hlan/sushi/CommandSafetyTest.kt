@@ -324,6 +324,30 @@ class CommandSafetyTest {
     }
 
     @Test
+    fun readOnlyTools_withAnOptionAndItsOperandInOneToken_areNotSafe() {
+        assertConfirm("sort -o/tmp/sorted names.txt")
+        assertConfirm("sort -uo/tmp/sorted names.txt")
+        assertConfirm("sort -ro /tmp/sorted names.txt")
+        assertConfirm("date -s2020-01-01")
+        assertConfirm("date -us2020-01-01")
+        assertConfirm("hostname -F/tmp/name")
+        assertConfirm("hostname -F /tmp/name")
+        assertConfirm("hostname -sb")
+    }
+
+    @Test
+    fun readOnlyTools_whereTheLetterIsAnotherOptionsOperand_staySafe() {
+        assertSafe("sort -t: -k2 names.txt")
+        assertSafe("sort -to names.txt")
+        assertSafe("sort -k2,2 -n names.txt")
+        assertSafe("date -dyesterday")
+        assertSafe("date -Iseconds")
+        assertSafe("date -r notes.txt")
+        assertSafe("hostname -f")
+        assertSafe("hostname -s")
+    }
+
+    @Test
     fun commandsThatNeverExit_areNotAutoExecuted() {
         assertConfirm("tail -f /var/log/syslog")
         assertConfirm("tail -n 20 -F app.log")
