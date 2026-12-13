@@ -49,6 +49,19 @@ class TerminalSessionHolderTest {
     }
 
     @Test
+    fun setActiveConnection_replacesBackendAndConfigTogether() {
+        val otherBackend = FakeTerminalBackend()
+        val otherConfig = config.copy(id = "other-host-id", host = "other.local")
+        TerminalSessionHolder.setActiveConnection(backend, config)
+
+        TerminalSessionHolder.setActiveConnection(otherBackend, otherConfig)
+
+        assertEquals(otherBackend, TerminalSessionHolder.getActiveBackend())
+        assertEquals(otherConfig, TerminalSessionHolder.getActiveConfig())
+        assertNull(TerminalSessionHolder.getActiveSshClient())
+    }
+
+    @Test
     fun clearActiveConnection_returnsToNotConnected() {
         TerminalSessionHolder.setActiveConnection(backend, config)
 
@@ -79,6 +92,31 @@ class TerminalSessionHolderTest {
         TerminalSessionHolder.removeListener(listener)
         TerminalSessionHolder.setActiveConnection(backend, config)
         assertEquals("a removed listener must not be notified again", 1, connectedCount)
+    }
+
+    @Test
+    fun listener_mayRemoveItselfFromInsideACallback() {
+        var laterListenerNotified = false
+        val oneShot = object : TerminalSessionHolder.ConnectionListener {
+            override fun onConnected() { TerminalSessionHolder.removeListener(this) }
+            override fun onDisconnected() = Unit
+        }
+        val later = object : TerminalSessionHolder.ConnectionListener {
+            override fun onConnected() { laterListenerNotified = true }
+            override fun onDisconnected() = Unit
+        }
+        TerminalSessionHolder.addListener(oneShot)
+        TerminalSessionHolder.addListener(later)
+
+        try {
+            // A plain list threw ConcurrentModificationException here.
+            TerminalSessionHolder.setActiveConnection(backend, config)
+
+            assertTrue("listeners after the removed one still hear the event", laterListenerNotified)
+        } finally {
+            TerminalSessionHolder.removeListener(oneShot)
+            TerminalSessionHolder.removeListener(later)
+        }
     }
 
     // --- expectDisconnect / consumeExpectedDisconnect (ROADMAP.md v0.9.x: Reboot Host) ---

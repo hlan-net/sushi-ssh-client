@@ -34,7 +34,8 @@ nativeStart(cmd: String, argv: Array<String>, envp: Array<String>): Long
 
 nativeRead(handle: Long, buf: ByteArray): Int
     Blocking read from master_fd. Returns bytes read, or -1 on EOF/EIO so the
-    Kotlin reader thread exits cleanly.
+    Kotlin reader thread exits cleanly. Waits in poll() on master_fd and the
+    session's wake pipe, and returns -1 once nativeInterrupt has been called.
 
 nativeWrite(handle: Long, data: ByteArray): Int
     write() loop on master_fd; handles EINTR. Returns bytes written, or -1.
@@ -42,9 +43,15 @@ nativeWrite(handle: Long, data: ByteArray): Int
 nativeResize(handle: Long, col: Int, row: Int, widthPx: Int, heightPx: Int)
     ioctl(master_fd, TIOCSWINSZ, &winsize).
 
+nativeInterrupt(handle: Long)
+    Writes to the wake pipe: the nativeRead in progress, and any later one,
+    returns -1.
+
 nativeClose(handle: Long)
-    kill(child_pid, SIGHUP); waitpid(child_pid, NULL, 0); close(master_fd);
-    free struct.
+    close(master_fd); kill(child_pid, SIGHUP), then SIGKILL after a short
+    grace period; waitpid; free struct. disconnect() calls nativeInterrupt
+    first and frees only while holding the lock the reader thread holds
+    around each nativeRead, so the struct outlives every read of it.
 ```
 
 C implementation notes (in `app/src/main/cpp/sushi-pty.c`):

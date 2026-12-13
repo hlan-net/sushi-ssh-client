@@ -21,6 +21,8 @@ Sushi is an Android SSH client (package `net.hlan.sushi`, min SDK 26, target SDK
 
 Lint reports go to `app/build/reports/`.
 
+`testBuildType` is `minifiedDebug`, so the only unit-test and instrumented-test tasks that exist are `testMinifiedDebugUnitTest` and `connectedMinifiedDebugAndroidTest`. The `…Debug…` names above work because Gradle resolves them as abbreviations; reports and results are written under the real names (`app/build/reports/tests/testMinifiedDebugUnitTest/`, `app/build/test-results/testMinifiedDebugUnitTest/`).
+
 ## Machine-specific setup
 
 - `local.properties` is gitignored; set `sdk.dir=/absolute/path/to/sdk` on each machine.
@@ -51,7 +53,7 @@ A full rewrite is specified in `docs/process/plans/rewrite-plan.md` — module g
 
 Two UI patterns coexist while the screens migrate, one at a time, from the first to the second. The helpers listed below are the stable core under both and are not being rewritten.
 
-**Legacy screens** — activity-based with view binding; UI logic in the activity, business logic in helpers. `MainActivity` (~1.7k lines) and `SettingsActivity` (~1k lines) are the two that grew past what this pattern carries. Do not add UI logic to either: a feature that would touch them gets its own state holder and screen in the pattern below, mounted into the existing activity.
+**Legacy screens** — activity-based with view binding; UI logic in the activity, business logic in helpers. `MainActivity` (~1.2k lines) and `SettingsActivity` (~1k lines) are the two that grew past what this pattern carries. Do not add UI logic to either: a feature that would touch them gets its own state holder and screen in the pattern below, mounted into the existing activity.
 
 **Migrated screens** — a `ViewModel` (`viewModelScope` + `StateFlow`) per screen owns the state, and a Compose screen renders it, mounted in the existing activity through `ComposeView` so navigation and intents keep working. The Compose BOM and the Compose compiler plugin are in the build since the `ConversationViewModel` PR (v0.9.0); `ConversationViewModel` in `net.hlan.sushi.conversation` is the reference for a state holder — `StateFlow<UiState>` plus intent functions, a `Channel` for one-off events, dependencies behind small interfaces so the class is JVM-testable. `ConversationScreen` (same package) is the reference for the screen itself: a pure function of `ConversationUiState` plus callbacks, so `ConversationScreenTest` feeds it state directly instead of driving the ViewModel through a live SSH session.
 

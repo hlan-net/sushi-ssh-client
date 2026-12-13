@@ -6,11 +6,31 @@ import java.nio.CharBuffer
 import java.nio.charset.CharsetDecoder
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
 
 class LocalShellBackend(private val context: Context) : TerminalBackend {
-    private var nativeHandle: Long = 0L
-    private var readerThread: Thread? = null
+    /**
+     * One native PTY session. Every native call on [handle] runs under the shared side of
+     * [lock] and only while [open]; the session is freed under the exclusive side after [open]
+     * is cleared, so it is never freed under a call or used after it.
+     */
+    private class Session(val handle: Long) {
+        val lock = ReentrantReadWriteLock()
 
+        @Volatile
+        var open = true
+
+        inline fun <T> ifOpen(otherwise: T, call: (Long) -> T): T =
+            lock.read { if (open) call(handle) else otherwise }
+    }
+
+    // Written by connect()/disconnect(), which are synchronized, and read by whichever thread
+    // sends input or resizes.
+    @Volatile
+    private var session: Session? = null
+
+    @Synchronized
     override fun connect(
         onLine: (String) -> Unit,
         streamMode: Boolean,
@@ -22,21 +42,25 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
         if (handle == 0L) {
             return SshConnectResult(false, "PTY allocation failed")
         }
-        nativeHandle = handle
-        startReader(onLine, streamMode, onConnectionClosed)
+        val started = Session(handle)
+        session = started
+        startReader(started, onLine, streamMode, onConnectionClosed)
         return SshConnectResult(true, "Connected to local shell")
     }
 
-    override fun isConnected(): Boolean = nativeHandle != 0L
+    override fun isConnected(): Boolean = session != null
 
     override fun sendText(text: String): SshCommandResult {
-        val h = nativeHandle
-        if (h == 0L) return SshCommandResult(false, null, "Not connected", dispatched = false)
+        val current = session
+            ?: return SshCommandResult(false, null, "Not connected", dispatched = false)
         if (text.isEmpty()) return SshCommandResult(true, null, "No input")
         return runCatching {
-            val n = nativeWrite(h, text.toByteArray(Charsets.UTF_8))
-            if (n < 0) SshCommandResult(false, null, "Write failed")
-            else SshCommandResult(true, null, "Input sent")
+            val n = current.ifOpen(NOT_CONNECTED) { nativeWrite(it, text.toByteArray(Charsets.UTF_8)) }
+            when {
+                n == NOT_CONNECTED -> SshCommandResult(false, null, "Not connected", dispatched = false)
+                n < 0 -> SshCommandResult(false, null, "Write failed")
+                else -> SshCommandResult(true, null, "Input sent")
+            }
         }.getOrElse { e ->
             SshCommandResult(false, null, e.message ?: "Write error")
         }
@@ -48,25 +72,55 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
     }
 
     override fun sendCtrlC() {
-        val h = nativeHandle
-        if (h != 0L) runCatching { nativeWrite(h, byteArrayOf(3)) }
+        runCatching { session?.ifOpen(Unit) { nativeWrite(it, byteArrayOf(3)) } }
     }
 
     override fun sendCtrlD() {
-        val h = nativeHandle
-        if (h != 0L) runCatching { nativeWrite(h, byteArrayOf(4)) }
+        runCatching { session?.ifOpen(Unit) { nativeWrite(it, byteArrayOf(4)) } }
     }
 
     override fun resizePty(col: Int, row: Int, widthPx: Int, heightPx: Int) {
-        val h = nativeHandle
-        if (h != 0L) runCatching { nativeResize(h, col, row, widthPx, heightPx) }
+        runCatching { session?.ifOpen(Unit) { nativeResize(it, col, row, widthPx, heightPx) } }
     }
 
+    @Synchronized
     override fun disconnect() {
-        val h = nativeHandle
-        nativeHandle = 0L
-        if (h != 0L) runCatching { nativeClose(h) }
-        readerThread = null
+        val closing = session ?: return
+        session = null
+        // Cleared before the session is freed: no native call starts on it from here on, its
+        // reader stops without reporting a close, and a later connect() gets a session and a
+        // reader of its own.
+        closing.open = false
+        // The reader may be waiting in nativeRead, and a sender in nativeWrite, holding the
+        // shared lock; the interrupt makes both return. The session is still allocated here:
+        // only the code below frees it.
+        runCatching { nativeInterrupt(closing.handle) }
+        val exclusive = closing.lock.writeLock()
+        val acquired = runCatching {
+            exclusive.tryLock(CLOSE_WAIT_MS, TimeUnit.MILLISECONDS)
+        }.getOrDefault(false)
+        if (acquired) {
+            try {
+                runCatching { nativeClose(closing.handle) }
+            } finally {
+                exclusive.unlock()
+            }
+            return
+        }
+        // A native call is still running on the session. The caller is not kept waiting for
+        // it: the session is freed once that call returns.
+        Thread {
+            exclusive.lock()
+            try {
+                runCatching { nativeClose(closing.handle) }
+            } finally {
+                exclusive.unlock()
+            }
+        }.apply {
+            isDaemon = true
+            name = "LocalShellClose"
+            start()
+        }
     }
 
     /**
@@ -134,12 +188,12 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
     }
 
     private fun startReader(
+        current: Session,
         onLine: (String) -> Unit,
         streamMode: Boolean,
         onConnectionClosed: (() -> Unit)?,
     ) {
-        val h = nativeHandle
-        readerThread = Thread {
+        Thread {
             val buf = ByteArray(4096)
             // CharsetDecoder accumulates bytes across read() calls so that
             // multi-byte UTF-8 sequences split at a read boundary are decoded
@@ -152,7 +206,7 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
             var pending = ByteArray(0)
             try {
                 while (true) {
-                    val n = nativeRead(h, buf)
+                    val n = current.ifOpen(-1) { nativeRead(it, buf) }
                     if (n <= 0) break
                     pending = decodeIntoBuffer(pending, buf, n, decoder, charBuf)
                     if (!charBuf.hasRemaining()) continue
@@ -160,7 +214,9 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
                 }
                 flushDecoder(pending, decoder, charBuf, streamMode, lineBuffer, onLine)
             } finally {
-                onConnectionClosed?.invoke()
+                // Reported only when the shell ended on its own. After disconnect() the caller
+                // already knows, and may have connected again by the time this thread gets here.
+                if (current.open) onConnectionClosed?.invoke()
             }
         }.apply {
             isDaemon = true
@@ -235,6 +291,9 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
     ).toTypedArray()
 
     companion object {
+        private const val NOT_CONNECTED = Int.MIN_VALUE
+        private const val CLOSE_WAIT_MS = 2_000L
+
         init {
             System.loadLibrary("sushi-pty")
         }
@@ -243,6 +302,7 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
         @JvmStatic external fun nativeRead(handle: Long, buf: ByteArray): Int
         @JvmStatic external fun nativeWrite(handle: Long, data: ByteArray): Int
         @JvmStatic external fun nativeResize(handle: Long, col: Int, row: Int, widthPx: Int, heightPx: Int)
+        @JvmStatic external fun nativeInterrupt(handle: Long)
         @JvmStatic external fun nativeClose(handle: Long)
     }
 }

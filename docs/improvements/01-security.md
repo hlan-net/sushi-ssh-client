@@ -81,6 +81,16 @@ prefs. Do this *before* the library breaks on a future SDK, not after.
 
 ## 5. `CommandSafety` is bypassable — document it as best-effort (P2)
 
+**Status (2026-12): partly addressed.** SAFE is no longer granted to a command that uses
+command or process substitution (`$(…)`, backticks, `<(…)`), writes to a file (`>`, `>>`),
+hides a second command behind a lone `&` or a newline, or passes a read-only tool an
+argument that runs or changes something (`env <command>`, `find -exec/-delete`, `sort -o`,
+`date -s`, `hostname <name>`, `ip … add/del/set`, `ifconfig <if> <args>`,
+`journalctl --vacuum-*`). Those are CONFIRM. Still open from the list below: interpreters
+reached through a wrapper that is not on the SAFE list anyway (`xargs bash`, `nohup …` —
+CONFIRM, not BLOCKED), quoting tricks against the BLOCKED substring match, and the
+allowlist-with-argument-grammar inversion in proposal 2.
+
 **Finding.** The classifier (CommandSafety.kt) blocks pipe-to-shell and known
 destructive patterns, but a determined or hallucinating model can still slip
 through, e.g.:

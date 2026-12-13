@@ -17,7 +17,7 @@ failure for a release.
 | Gemini Flash model id `gemini-1.5-flash` (`GeminiClient.MODEL_FLASH`) | constant in code | **Gone.** ai.google.dev's model list carries no `gemini-1.5-*` at all; the Flash choice in Settings fails. `gemini-2.5-pro` (`MODEL_PRO`, the default) is still listed but a generation behind; current is `gemini-3.1-flash` / `gemini-3.1-pro`. | User-visible bug, P1 (`ROADMAP.md` v0.9.x). Move to the 3.1 ids **and stop hard-coding ids**: fetch `GET /v1beta/models` once, store the user's choice as a capability (*fast* / *capable*), resolve it to an id at call time. Model ids age out in 12–18 months; the app must outlive them. |
 | `androidx.credentials`, `credentials-play-services-auth` | 1.3.0 | 1.6.0 published — three minors behind although the Dependabot auto-merge accepts non-major bumps. | Update; find out why auto-merge did not carry it (no PR, or a PR that failed CI). |
 | `googleid` | 1.2.0 | 1.2.1 | Update. |
-| `com.jcraft:jzlib` | 1.1.3 (2013) | **Unnecessary.** The JSch jar ships `com.jcraft.jsch.juz.Compression` (java.util.zip); the app never configures compression. | Remove; set `compression.s2c` / `compression.c2s` explicitly to `none` (or `zlib@openssh.com` on `juz`). |
+| ~~`com.jcraft:jzlib`~~ ✅ removed 2026-12 | 1.1.3 (2013) | **Unnecessary.** The JSch jar ships `com.jcraft.jsch.juz.Compression` (java.util.zip); the app never configures compression. | Remove; set `compression.s2c` / `compression.c2s` explicitly to `none` (or `zlib@openssh.com` on `juz`). |
 | Android Gradle Plugin | 9.4.0 | 9.4.1 | Update. |
 | NDK | r27 (2024) | r28, r29, r30 published | `sushi-pty.c` is 217 lines of plain C; move to the newest LTS line with the CMake bump. |
 | CMake | 3.22.1 | 4.1.2 in the SDK manager | Same PR as the NDK. |

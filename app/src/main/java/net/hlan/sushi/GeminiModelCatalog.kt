@@ -127,12 +127,16 @@ class GeminiModelCatalog(private val settings: GeminiSettings) {
             val url = buildString {
                 append(LIST_MODELS_URL)
                 append("?pageSize=200")
-                if (accessToken == null) append("&key=").append(apiKey)
                 pageToken?.let { append("&pageToken=").append(it) }
             }
             val connection = (URI.create(url).toURL().openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                accessToken?.let { setRequestProperty("Authorization", "Bearer $it") }
+                if (accessToken != null) {
+                    setRequestProperty("Authorization", "Bearer $accessToken")
+                } else {
+                    // Header rather than `?key=`, so the key is not part of a logged URL.
+                    setRequestProperty(API_KEY_HEADER, apiKey)
+                }
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
             }
@@ -168,6 +172,9 @@ class GeminiModelCatalog(private val settings: GeminiSettings) {
     }
 
     companion object {
+        /** Carries a Gemini API key; the documented alternative to the `key` query parameter. */
+        const val API_KEY_HEADER = "x-goog-api-key"
+
         /**
          * Identifies the credential a model list was fetched with, for [getModelIds]'s cache.
          * A Google account is its email (the OAuth token itself rotates hourly); an API key is
