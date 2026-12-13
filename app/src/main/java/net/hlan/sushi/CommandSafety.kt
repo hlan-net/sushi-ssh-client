@@ -44,6 +44,14 @@ object CommandSafety {
         "-exec", "-execdir", "-ok", "-okdir", "-delete",
         "-fprint", "-fprint0", "-fprintf", "-fls"
     )
+    private val interfaceListingOptions = setOf("-a", "-s", "-v", "--help", "--version")
+
+    // Commands whose arguments decide whether they only read; see isSafe.
+    private val argumentInspected = setOf(
+        "env", "find", "sort", "date", "hostname", "ip", "ifconfig", "iwconfig", "journalctl"
+    )
+    private val shellQuoting = "'\"\\"
+    private val shellExpansion = "\${"
     private val ipMutations = setOf(
         "add", "del", "delete", "set", "flush", "change", "replace", "append", "prepend"
     )
@@ -193,12 +201,20 @@ object CommandSafety {
             "history"
         )
 
-        val args = command.split(whitespace).drop(1)
+        // Arguments are inspected in the form the shell hands them to the command: without
+        // quotes and backslashes, so `'-delete'` is read as `-delete`. An argument the shell
+        // would expand first (`$name`, `{a,b}`) has no fixed form to inspect.
+        val rawArgs = command.split(whitespace).drop(1)
+        val args = rawArgs.map { arg -> arg.filterNot { it in shellQuoting } }
         if (runsUntilInterrupted(firstWord, args)) return false
+        if (firstWord in argumentInspected && rawArgs.any { arg -> arg.any { it in shellExpansion } }) {
+            return false
+        }
 
         if (safeCommands.contains(firstWord)) {
             return !hasUnsafeArguments(firstWord, args)
         }
+        val unquoted = (listOf(firstWord) + args).joinToString(" ")
 
         // Safe command patterns
         val safePatterns = listOf(
@@ -239,7 +255,7 @@ object CommandSafety {
             Regex("^docker\\s+inspect")
         )
 
-        return safePatterns.any { pattern -> pattern.containsMatchIn(command) }
+        return safePatterns.any { pattern -> pattern.containsMatchIn(unquoted) }
     }
 
     /**
@@ -265,8 +281,10 @@ object CommandSafety {
                 it == "--boot" || it.startsWith("--file")
         }
         "ip" -> args.any { it in ipMutations }
-        // Beyond naming one interface, arguments configure it (`ifconfig eth0 down`).
-        "ifconfig", "iwconfig" -> args.count { !it.startsWith("-") } > 1
+        // Beyond naming one interface, arguments configure it (`ifconfig eth0 down`), and so
+        // does every option other than the ones that only choose what is listed.
+        "ifconfig", "iwconfig" -> args.count { !it.startsWith("-") } > 1 ||
+            args.any { it.startsWith("-") && it !in interfaceListingOptions }
         else -> false
     }
 

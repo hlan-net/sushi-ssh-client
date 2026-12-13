@@ -310,6 +310,40 @@ class CommandSafetyTest {
     }
 
     @Test
+    fun readOnlyTools_withQuotedOrExpandedArguments_areReadAsTheShellPassesThem() {
+        assertConfirm("find . '-delete'")
+        assertConfirm("find . \"-delete\"")
+        assertConfirm("find . \\-delete")
+        assertConfirm("find . -del''ete")
+        assertConfirm("find . -name \$pattern")
+        assertConfirm("find . {-delete,-print}")
+        assertConfirm("sort '-o' /tmp/sorted names.txt")
+        assertConfirm("date \"-s\" 2020-01-01")
+        assertConfirm("ip link 'set' eth0 down")
+        assertConfirm("journalctl --vac''uum-size=1M")
+        assertConfirm("tail '-f' /var/log/syslog")
+        assertConfirm("docker logs \"--follow\" web")
+        assertSafe("find /var/log -name \"*.log\" -mtime -1")
+        assertSafe("grep \"two words\" notes.txt")
+        assertSafe("echo \$HOME")
+        assertSafe("hostname '-s'")
+        assertSafe("ping '-c' 3 example.com")
+        assertSafe("systemctl status 'nginx'")
+    }
+
+    @Test
+    fun interfaceTools_withOptionsThatConfigure_areNotSafe() {
+        assertConfirm("ifconfig eth0 -arp")
+        assertConfirm("ifconfig eth0 -promisc")
+        assertConfirm("ifconfig -allmulti eth0")
+        assertConfirm("iwconfig wlan0 --anything")
+        assertSafe("ifconfig -a")
+        assertSafe("ifconfig -s eth0")
+        assertSafe("iwconfig wlan0")
+        assertSafe("iwconfig --version")
+    }
+
+    @Test
     fun readOnlyTools_inTheirReadOnlyForms_staySafe() {
         assertSafe("env")
         assertSafe("env | grep path")
