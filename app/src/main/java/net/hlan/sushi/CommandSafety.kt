@@ -53,7 +53,9 @@ object CommandSafety {
     private val shellQuoting = "'\"\\"
     private val shellExpansion = "\${"
     private val ipMutations = setOf(
-        "add", "del", "delete", "set", "flush", "change", "replace", "append", "prepend"
+        "add", "del", "delete", "set", "flush", "change", "replace", "append", "prepend",
+        // `ip netns exec <ns> <command>` runs a command; `ip ... restore` loads saved state.
+        "exec", "restore"
     )
 
     /**
@@ -270,7 +272,11 @@ object CommandSafety {
         // without their case and a doubtful token counts as unsafe.
         // sort: -k and -t (and -T) take an operand, so what follows them in a token is not a
         // flag. -S does too, but it cannot be told from -s here and is left out.
-        "sort" -> args.any { hasShortOption(it, 'o', "kt") || it.startsWith("--output") }
+        // --compress-program names a helper that sort runs. Long options may be abbreviated.
+        "sort" -> args.any {
+            hasShortOption(it, 'o', "kt") || isLongOption(it, "--output") ||
+                isLongOption(it, "--compress-program")
+        }
         // date: -d, -f, -I and -r take an operand.
         "date" -> args.any { hasShortOption(it, 's', "dfir") || it.startsWith("--set") }
         // `hostname <name>` sets the name, as do -b/--boot and -F/--file, whether the file
@@ -280,7 +286,10 @@ object CommandSafety {
             !it.startsWith("-") || hasShortOption(it, 'b') || hasAttachedOperand(it, 'f', "adfisyv") ||
                 it == "--boot" || it.startsWith("--file")
         }
-        "ip" -> args.any { it in ipMutations }
+        // -b/-batch <file> runs every command in the file (-br is -brief and stays safe).
+        "ip" -> args.any {
+            it in ipMutations || (it.length >= 2 && ("-batch".startsWith(it) || "--batch".startsWith(it)))
+        }
         // Beyond naming one interface, arguments configure it (`ifconfig eth0 down`), and so
         // does every option other than the ones that only choose what is listed.
         "ifconfig", "iwconfig" -> args.count { !it.startsWith("-") } > 1 ||
@@ -320,6 +329,15 @@ object CommandSafety {
             if (c in operandFlags) return false
         }
         return false
+    }
+
+    /**
+     * Whether [arg] is the long option [name], written in full or as a prefix of at least one
+     * letter (`--out`), with or without an attached `=value`.
+     */
+    private fun isLongOption(arg: String, name: String): Boolean {
+        val given = arg.substringBefore('=')
+        return given.length >= 3 && given.startsWith("--") && name.startsWith(given)
     }
 
     /**
