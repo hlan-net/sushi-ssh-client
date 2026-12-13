@@ -49,6 +49,19 @@ class TerminalSessionHolderTest {
     }
 
     @Test
+    fun setActiveConnection_replacesBackendAndConfigTogether() {
+        val otherBackend = FakeTerminalBackend()
+        val otherConfig = config.copy(id = "other-host-id", host = "other.local")
+        TerminalSessionHolder.setActiveConnection(backend, config)
+
+        TerminalSessionHolder.setActiveConnection(otherBackend, otherConfig)
+
+        assertEquals(otherBackend, TerminalSessionHolder.getActiveBackend())
+        assertEquals(otherConfig, TerminalSessionHolder.getActiveConfig())
+        assertNull(TerminalSessionHolder.getActiveSshClient())
+    }
+
+    @Test
     fun clearActiveConnection_returnsToNotConnected() {
         TerminalSessionHolder.setActiveConnection(backend, config)
 

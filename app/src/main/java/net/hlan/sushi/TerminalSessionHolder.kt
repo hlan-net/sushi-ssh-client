@@ -9,11 +9,17 @@ import java.util.concurrent.CopyOnWriteArrayList
  * without being forced onto the interface.
  */
 object TerminalSessionHolder {
+    /** One connection's backend, typed SSH client and host, published together. */
+    private class ActiveSession(
+        val backend: TerminalBackend,
+        val sshClient: SshClient?,
+        val config: SshConnectionConfig,
+    )
+
     // Written on the main thread, read from IO coroutines (ConversationViewModel, a Play's
-    // expectDisconnect) and the foreground service, so the references are volatile.
-    @Volatile private var activeBackend: TerminalBackend? = null
-    @Volatile private var activeSshClient: SshClient? = null
-    @Volatile private var activeHostConfig: SshConnectionConfig? = null
+    // expectDisconnect) and the foreground service. A single volatile reference to an immutable
+    // holder, so a reader sees one connection's values or none, never a mix of two.
+    @Volatile private var activeSession: ActiveSession? = null
 
     // Copy-on-write: a listener may add or remove listeners (itself included) from inside a
     // callback, which would throw ConcurrentModificationException on a plain list mid-iteration.
@@ -24,9 +30,7 @@ object TerminalSessionHolder {
     private var expectedDisconnectHostId: String? = null
 
     fun setActiveConnection(backend: TerminalBackend, config: SshConnectionConfig) {
-        activeBackend = backend
-        activeSshClient = backend as? SshClient
-        activeHostConfig = config
+        activeSession = ActiveSession(backend, backend as? SshClient, config)
         notifyConnected()
     }
 
@@ -35,24 +39,22 @@ object TerminalSessionHolder {
         // survive to misclassify a later, unrelated disconnect.
         synchronized(expectationLock) {
             expectedDisconnectHostId = null
-            activeHostConfig = null
+            activeSession = null
         }
-        activeBackend = null
-        activeSshClient = null
         notifyDisconnected()
     }
 
     /** Makes the check-then-set in [expectDisconnect] atomic against [clearActiveConnection]. */
     private val expectationLock = Any()
 
-    fun getActiveBackend(): TerminalBackend? = activeBackend
+    fun getActiveBackend(): TerminalBackend? = activeSession?.backend
 
     /** Non-null only when the active session is SSH. */
-    fun getActiveSshClient(): SshClient? = activeSshClient
+    fun getActiveSshClient(): SshClient? = activeSession?.sshClient
 
-    fun getActiveConfig(): SshConnectionConfig? = activeHostConfig
+    fun getActiveConfig(): SshConnectionConfig? = activeSession?.config
 
-    fun isConnected(): Boolean = activeBackend?.isConnected() == true
+    fun isConnected(): Boolean = activeSession?.backend?.isConnected() == true
 
     /**
      * Marks the next disconnect of the terminal session as expected — a Play that reboots the
@@ -63,7 +65,7 @@ object TerminalSessionHolder {
      * of that host came later. Returns whether it was armed.
      */
     fun expectDisconnect(hostId: String): Boolean = synchronized(expectationLock) {
-        if (activeHostConfig?.id != hostId) {
+        if (activeSession?.config?.id != hostId) {
             return false
         }
         expectedDisconnectHostId = hostId
