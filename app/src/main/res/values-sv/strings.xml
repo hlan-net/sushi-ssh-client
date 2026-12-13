@@ -89,6 +89,7 @@
     <string name="terminal_connect_failed_log">[Terminal] Anslutning misslyckades: %1$s</string>
     <string name="terminal_connection_lost_log">[Terminal] Anslutning förlorad oväntat.</string>
     <string name="terminal_connection_lost_toast">Anslutning förlorad. Du kan återansluta nu.</string>
+    <string name="terminal_connection_lost_reboot_log">[Terminal] Anslutningen förlorades — hosten startar om.</string>
     <string name="ssh_notification_channel_name">Aktiv session</string>
     <string name="ssh_notification_title">Sessionen är aktiv</string>
     <string name="ssh_notification_action_disconnect">Koppla från</string>
@@ -126,6 +127,10 @@
     <string name="edit_host_title">Redigera host</string>
     <string name="host_alias_hint">Alias (valfritt)</string>
     <string name="hosts_empty">Inga hostar konfigurerade.</string>
+    <string name="hosts_corrupt_title">Sparade hostar kunde inte läsas</string>
+    <string name="hosts_corrupt_message_with_backup">Dina sparade hostar verkade skadade och behandlades som tomma. En säkerhetskopia från precis innan det hände finns tillgänglig.</string>
+    <string name="hosts_corrupt_message_no_backup">Dina sparade hostar verkade skadade och behandlades som tomma. Ingen tidigare säkerhetskopia finns tillgänglig — du måste lägga till dina hostar igen.</string>
+    <string name="action_restore">Återställ</string>
     <string name="host_target_with_jump">%1$s@%2$s:%3$d via jump server</string>
     <string name="action_add_host">Lägg till host</string>
     <string name="action_save_host">Spara host</string>
@@ -379,9 +384,14 @@
     <string name="play_param_password">Lösenord</string>
     <string name="play_desc_install_key">Installera Sushis publika nyckel i authorized_keys utan dubbletter.</string>
     <string name="play_desc_remove_keys">Ta bort alla Sushi-hanterade nycklar från authorized_keys.</string>
-    <string name="play_desc_reboot_host">Omstartsplatshållare: loggar ut från vald host.</string>
+    <string name="play_desc_reboot_host">Startar om den valda hosten. Kräver sudo utan lösenord för reboot. Öppna sessioner kopplas ner.</string>
     <string name="play_desc_change_password">Ändra ett användarlösenord på vald host.</string>
     <string name="play_host_item">%1$s</string>
+    <string name="play_reboot_confirm_title">Starta om %1$s?</string>
+    <string name="play_reboot_confirm_message">Öppna sessioner på den här hosten kopplas ner.</string>
+    <string name="action_reboot">Starta om</string>
+    <string name="play_reboot_sent">Omstart skickad till %1$s.</string>
+    <string name="play_reboot_needs_passwordless_sudo">Omstart kräver sudo utan lösenord på %1$s. Inget ändrades.</string>
     <string name="play_host_item_active">%1$s (aktiv)</string>
     <string name="terminal_font_section_title">Terminalens teckenstorlek</string>
     <string name="terminal_font_section_subtitle">Justera textstorleken i terminalvyn.</string>

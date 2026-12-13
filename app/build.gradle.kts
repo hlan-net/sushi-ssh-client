@@ -132,7 +132,7 @@ dependencies {
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.constraintlayout:constraintlayout:2.2.2")
     // Use maintained JSch fork for modern host key/kex support (OpenSSH 9+/10+).
-    implementation("com.github.mwiede:jsch:2.28.8")
+    implementation("com.github.mwiede:jsch:2.28.9")
     // Bouncy Castle provides Ed25519 on Android API < 33 (JCE lacks EdDSA before API 33).
     // bcprov-ext-jdk18on was discontinued after 1.78.1; ML-KEM merged into bcprov since 1.79.
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
@@ -141,8 +141,8 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
-    implementation("com.google.api-client:google-api-client-android:2.9.2")
-    implementation("com.google.api-client:google-api-client-gson:2.9.2")
+    implementation("com.google.api-client:google-api-client-android:2.9.3")
+    implementation("com.google.api-client:google-api-client-gson:2.9.3")
     implementation("com.google.http-client:google-http-client-android:2.2.0")
     implementation("com.google.apis:google-api-services-drive:v3-rev20230815-2.0.0")
 
@@ -151,7 +151,7 @@ dependencies {
 
     // Compose and ViewModel (ROADMAP.md v0.9.0; rewrite plan §2.3). The BOM pins every
     // androidx.compose.* artifact, so those carry no version of their own.
-    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.compose.ui:ui")
