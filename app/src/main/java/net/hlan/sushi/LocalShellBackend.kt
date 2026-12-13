@@ -91,8 +91,9 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
         // reader stops without reporting a close, and a later connect() gets a session and a
         // reader of its own.
         closing.open = false
-        // The reader may be blocked in nativeRead holding the shared lock; the interrupt makes
-        // that read return. The session is still allocated here: only the code below frees it.
+        // The reader may be waiting in nativeRead, and a sender in nativeWrite, holding the
+        // shared lock; the interrupt makes both return. The session is still allocated here:
+        // only the code below frees it.
         runCatching { nativeInterrupt(closing.handle) }
         val exclusive = closing.lock.writeLock()
         val acquired = runCatching {
@@ -106,8 +107,8 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
             }
             return
         }
-        // A native call is still running on the session (a write the shell has not taken yet).
-        // The caller is not kept waiting for it: the session is freed once that call returns.
+        // A native call is still running on the session. The caller is not kept waiting for
+        // it: the session is freed once that call returns.
         Thread {
             exclusive.lock()
             try {

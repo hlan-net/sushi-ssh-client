@@ -106,6 +106,26 @@ class LocalShellBackendTest {
     }
 
     @Test
+    fun disconnectEndsAWriteTheShellIsNotTaking() {
+        assumePtyAvailable()
+        val shell = backend!!
+        Thread.sleep(300) // wait for shell to be ready
+        shell.sendCommand("sleep 600") // the foreground command never reads its input
+        Thread.sleep(300)
+        var result: SshCommandResult? = null
+        val writer = Thread { result = shell.sendText("x\n".repeat(512 * 1024)) }
+        writer.start()
+        Thread.sleep(1_000)
+        Assume.assumeTrue("the PTY took the whole payload on this target", writer.isAlive)
+
+        shell.disconnect()
+
+        writer.join(5_000)
+        assertFalse("the pending write should end with the session", writer.isAlive)
+        assertFalse("input the shell did not take is not reported as sent", result!!.success)
+    }
+
+    @Test
     fun shellExitReportsTheClose() {
         val closed = CountDownLatch(1)
         backend = LocalShellBackend(context)

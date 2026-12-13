@@ -18,8 +18,9 @@
 typedef struct {
     int master_fd;
     pid_t child_pid;
-    /* Pipe that ends a blocked nativeRead: [0] is polled next to master_fd, [1] is written
-     * by nativeInterrupt. It is never drained, so every later read ends at once as well. */
+    /* Pipe that ends a blocked nativeRead or nativeWrite: [0] is polled next to master_fd, [1] is written
+     * by nativeInterrupt. It is never drained, so every later read or write ends at once as
+     * well. */
     int wake_fd[2];
 } PtySession;
 
@@ -138,6 +139,10 @@ Java_net_hlan_sushi_LocalShellBackend_nativeStart(
 
     /* parent: FD_CLOEXEC so master_fd doesn't leak into later forks */
     fcntl(master_fd, F_SETFD, FD_CLOEXEC);
+    /* Non-blocking: nativeRead and nativeWrite wait in poll(), next to the wake pipe, so
+     * nativeInterrupt ends either of them. */
+    int fl = fcntl(master_fd, F_GETFL);
+    if (fl >= 0) fcntl(master_fd, F_SETFL, fl | O_NONBLOCK);
     free_string_array(c_argv, argc);
     free_string_array(c_envp, envc);
     free(cmd_str);
@@ -160,17 +165,15 @@ Java_net_hlan_sushi_LocalShellBackend_nativeStart(
     return (jlong)(uintptr_t)sess;
 }
 
-JNIEXPORT jint JNICALL
-Java_net_hlan_sushi_LocalShellBackend_nativeRead(
-        JNIEnv *env, jclass clazz, jlong handle, jbyteArray buf) {
-
-    PtySession *sess = (PtySession *)(uintptr_t)handle;
-
-    /* Wait for PTY output or for nativeInterrupt, whichever comes first. A hangup on the
-     * master falls through to read(), which reports it as before. */
+/*
+ * Waits until the PTY master is ready for `events` (POLLIN or POLLOUT). Returns 1 when the
+ * caller should go on to read() or write() — a hangup or error on the master counts, so
+ * that call reports it — and 0 when nativeInterrupt ended the wait or poll() failed.
+ */
+static int wait_for_pty(PtySession *sess, short events) {
     struct pollfd fds[2];
     fds[0].fd = sess->master_fd;
-    fds[0].events = POLLIN;
+    fds[0].events = events;
     fds[1].fd = sess->wake_fd[0];
     fds[1].events = POLLIN;
     int ready;
@@ -179,16 +182,31 @@ Java_net_hlan_sushi_LocalShellBackend_nativeRead(
         fds[1].revents = 0;
         ready = poll(fds, 2, -1);
     } while (ready < 0 && errno == EINTR);
-    if (ready < 0 || fds[1].revents != 0) return -1;
+    return ready >= 0 && fds[1].revents == 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_net_hlan_sushi_LocalShellBackend_nativeRead(
+        JNIEnv *env, jclass clazz, jlong handle, jbyteArray buf) {
+
+    PtySession *sess = (PtySession *)(uintptr_t)handle;
 
     jsize len = (*env)->GetArrayLength(env, buf);
     jbyte *bytes = (*env)->GetByteArrayElements(env, buf, NULL);
     if (!bytes) return -1;
 
+    /* Wait for PTY output or for nativeInterrupt, whichever comes first. A hangup on the
+     * master falls through to read(), which reports it as before. */
     ssize_t n;
-    do {
+    for (;;) {
+        if (!wait_for_pty(sess, POLLIN)) {
+            n = -1;
+            break;
+        }
         n = read(sess->master_fd, bytes, (size_t)len);
-    } while (n < 0 && errno == EINTR);
+        if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+        break;
+    }
 
     if (n < 0 && errno == EIO) n = -1;
 
@@ -205,18 +223,22 @@ Java_net_hlan_sushi_LocalShellBackend_nativeWrite(
     jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
     if (!bytes) return -1;
 
+    /* Each chunk waits until the PTY takes input or nativeInterrupt ends the wait. */
     ssize_t written = 0;
+    int interrupted = 0;
     while (written < len) {
-        ssize_t n;
-        do {
-            n = write(sess->master_fd, bytes + written, (size_t)(len - written));
-        } while (n < 0 && errno == EINTR);
+        if (!wait_for_pty(sess, POLLOUT)) {
+            interrupted = 1;
+            break;
+        }
+        ssize_t n = write(sess->master_fd, bytes + written, (size_t)(len - written));
+        if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
         if (n <= 0) break;
         written += n;
     }
 
     (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
-    return (jint)written;
+    return interrupted ? -1 : (jint)written;
 }
 
 JNIEXPORT void JNICALL
@@ -234,7 +256,8 @@ Java_net_hlan_sushi_LocalShellBackend_nativeResize(
     ioctl(sess->master_fd, TIOCSWINSZ, &ws);
 }
 
-/* Ends the nativeRead in progress on this session, and every later one, with -1. */
+/* Ends the nativeRead and nativeWrite in progress on this session, and every later one,
+ * with -1. */
 JNIEXPORT void JNICALL
 Java_net_hlan_sushi_LocalShellBackend_nativeInterrupt(
         JNIEnv *env, jclass clazz, jlong handle) {
