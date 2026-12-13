@@ -14,6 +14,8 @@ import org.junit.runner.RunWith
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Instrumented tests for LocalShellBackend. These run entirely on-device via the
@@ -77,11 +79,12 @@ class LocalShellBackendTest {
     }
 
     @Test
-    fun disconnectWhileOutputIsStreamingEndsTheReader() {
+    fun disconnectWhileOutputIsStreamingEndsTheReaderWithoutReportingAClose() {
         val closed = CountDownLatch(1)
+        val chunks = AtomicInteger(0)
         backend = LocalShellBackend(context)
         val result = backend!!.connect(
-            onLine = {},
+            onLine = { chunks.incrementAndGet() },
             streamMode = true,
             onConnectionClosed = { closed.countDown() },
         )
@@ -92,11 +95,71 @@ class LocalShellBackendTest {
 
         backend!!.disconnect()
 
-        assertTrue(
-            "the reader should finish and report the close soon after disconnect()",
-            closed.await(5, TimeUnit.SECONDS)
-        )
         assertFalse(backend!!.isConnected())
+        Thread.sleep(300) // a chunk already read when disconnect() ran may still be delivered
+        val afterDisconnect = chunks.get()
+        assertFalse(
+            "disconnect() is the caller's own doing and should not be reported as a close",
+            closed.await(1, TimeUnit.SECONDS)
+        )
+        assertTrue("the reader should deliver nothing more", chunks.get() == afterDisconnect)
+    }
+
+    @Test
+    fun shellExitReportsTheClose() {
+        val closed = CountDownLatch(1)
+        backend = LocalShellBackend(context)
+        val result = backend!!.connect(
+            onLine = {},
+            streamMode = true,
+            onConnectionClosed = { closed.countDown() },
+        )
+        Assume.assumeTrue("PTY unavailable on this target — skipping: ${result.message}", result.success)
+        Thread.sleep(300) // wait for shell to be ready
+
+        backend!!.sendCommand("exit")
+
+        assertTrue("a shell that ends on its own should be reported", closed.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun inputAndResizeDuringConnectAndDisconnectCyclesDoNotCrash() {
+        assumePtyAvailable()
+        val running = AtomicBoolean(true)
+        val shell = backend!!
+        val senders = listOf(
+            Thread {
+                while (running.get()) {
+                    shell.sendText("\n")
+                    Thread.sleep(1)
+                }
+            },
+            Thread {
+                while (running.get()) {
+                    shell.resizePty(col = 80, row = 24, widthPx = 800, heightPx = 480)
+                    Thread.sleep(1)
+                }
+            },
+            Thread {
+                while (running.get()) {
+                    shell.sendCtrlC()
+                    Thread.sleep(1)
+                }
+            },
+        )
+        for (sender in senders) sender.start()
+        try {
+            for (cycle in 1..3) {
+                Thread.sleep(50)
+                shell.disconnect()
+                val result = shell.connect(onLine = {}, streamMode = true)
+                assertTrue("connect() $cycle should succeed: ${result.message}", result.success)
+            }
+        } finally {
+            running.set(false)
+            for (sender in senders) sender.join(5_000)
+        }
+        assertTrue(shell.isConnected())
     }
 
     @Test

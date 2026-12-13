@@ -248,8 +248,9 @@ Java_net_hlan_sushi_LocalShellBackend_nativeInterrupt(
     } while (n < 0 && errno == EINTR);
 }
 
-/* Frees the session. The caller makes sure no nativeRead on this handle is running or can
- * start: LocalShellBackend.disconnect calls nativeInterrupt and takes its read lock first. */
+/* Frees the session. The caller makes sure no native call on this handle is running or can
+ * start: LocalShellBackend.disconnect calls nativeInterrupt and takes the session's lock
+ * exclusively first. */
 JNIEXPORT void JNICALL
 Java_net_hlan_sushi_LocalShellBackend_nativeClose(
         JNIEnv *env, jclass clazz, jlong handle) {
