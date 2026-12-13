@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <signal.h>
+#include <poll.h>
 #include <sys/wait.h>
 #include <sys/ioctl.h>
 #include <termios.h>
@@ -17,6 +18,9 @@
 typedef struct {
     int master_fd;
     pid_t child_pid;
+    /* Pipe that ends a blocked nativeRead: [0] is polled next to master_fd, [1] is written
+     * by nativeInterrupt. It is never drained, so every later read ends at once as well. */
+    int wake_fd[2];
 } PtySession;
 
 /*
@@ -143,6 +147,14 @@ Java_net_hlan_sushi_LocalShellBackend_nativeStart(
         reap_pty_child(child_pid, master_fd);
         return 0L;
     }
+    if (pipe(sess->wake_fd) != 0) {
+        LOGE("pipe failed: %s", strerror(errno));
+        free(sess);
+        reap_pty_child(child_pid, master_fd);
+        return 0L;
+    }
+    fcntl(sess->wake_fd[0], F_SETFD, FD_CLOEXEC);
+    fcntl(sess->wake_fd[1], F_SETFD, FD_CLOEXEC);
     sess->master_fd = master_fd;
     sess->child_pid = child_pid;
     return (jlong)(uintptr_t)sess;
@@ -153,6 +165,22 @@ Java_net_hlan_sushi_LocalShellBackend_nativeRead(
         JNIEnv *env, jclass clazz, jlong handle, jbyteArray buf) {
 
     PtySession *sess = (PtySession *)(uintptr_t)handle;
+
+    /* Wait for PTY output or for nativeInterrupt, whichever comes first. A hangup on the
+     * master falls through to read(), which reports it as before. */
+    struct pollfd fds[2];
+    fds[0].fd = sess->master_fd;
+    fds[0].events = POLLIN;
+    fds[1].fd = sess->wake_fd[0];
+    fds[1].events = POLLIN;
+    int ready;
+    do {
+        fds[0].revents = 0;
+        fds[1].revents = 0;
+        ready = poll(fds, 2, -1);
+    } while (ready < 0 && errno == EINTR);
+    if (ready < 0 || fds[1].revents != 0) return -1;
+
     jsize len = (*env)->GetArrayLength(env, buf);
     jbyte *bytes = (*env)->GetByteArrayElements(env, buf, NULL);
     if (!bytes) return -1;
@@ -206,6 +234,22 @@ Java_net_hlan_sushi_LocalShellBackend_nativeResize(
     ioctl(sess->master_fd, TIOCSWINSZ, &ws);
 }
 
+/* Ends the nativeRead in progress on this session, and every later one, with -1. */
+JNIEXPORT void JNICALL
+Java_net_hlan_sushi_LocalShellBackend_nativeInterrupt(
+        JNIEnv *env, jclass clazz, jlong handle) {
+
+    if (handle == 0L) return;
+    PtySession *sess = (PtySession *)(uintptr_t)handle;
+    const char wake = 1;
+    ssize_t n;
+    do {
+        n = write(sess->wake_fd[1], &wake, 1);
+    } while (n < 0 && errno == EINTR);
+}
+
+/* Frees the session. The caller makes sure no nativeRead on this handle is running or can
+ * start: LocalShellBackend.disconnect calls nativeInterrupt and takes its read lock first. */
 JNIEXPORT void JNICALL
 Java_net_hlan_sushi_LocalShellBackend_nativeClose(
         JNIEnv *env, jclass clazz, jlong handle) {
@@ -213,5 +257,7 @@ Java_net_hlan_sushi_LocalShellBackend_nativeClose(
     if (handle == 0L) return;
     PtySession *sess = (PtySession *)(uintptr_t)handle;
     reap_pty_child(sess->child_pid, sess->master_fd);
+    close(sess->wake_fd[0]);
+    close(sess->wake_fd[1]);
     free(sess);
 }

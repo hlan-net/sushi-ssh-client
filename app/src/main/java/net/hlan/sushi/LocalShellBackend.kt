@@ -6,6 +6,8 @@ import java.nio.CharBuffer
 import java.nio.charset.CharsetDecoder
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 class LocalShellBackend(private val context: Context) : TerminalBackend {
     // Written by connect()/disconnect() and read by whichever thread sends input or resizes.
@@ -14,6 +16,10 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
 
     @Volatile
     private var readerThread: Thread? = null
+
+    // Held by the reader thread for the length of each native read and by disconnect() while it
+    // frees the native session, so the session is never freed under a read or read after it.
+    private val readLock = ReentrantLock()
 
     override fun connect(
         onLine: (String) -> Unit,
@@ -66,11 +72,21 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
         if (h != 0L) runCatching { nativeResize(h, col, row, widthPx, heightPx) }
     }
 
+    @Synchronized
     override fun disconnect() {
         val h = nativeHandle
         nativeHandle = 0L
-        if (h != 0L) runCatching { nativeClose(h) }
+        // Cleared before the session is freed: a reader only reads while it is still the
+        // registered one, so this one stops and a later connect() gets a reader of its own.
         readerThread = null
+        if (h != 0L) {
+            runCatching {
+                // The reader may be blocked in nativeRead holding readLock; the interrupt makes
+                // that read return so the lock can be taken here.
+                nativeInterrupt(h)
+                readLock.withLock { nativeClose(h) }
+            }
+        }
     }
 
     /**
@@ -143,7 +159,7 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
         onConnectionClosed: (() -> Unit)?,
     ) {
         val h = nativeHandle
-        readerThread = Thread {
+        val reader = Thread {
             val buf = ByteArray(4096)
             // CharsetDecoder accumulates bytes across read() calls so that
             // multi-byte UTF-8 sequences split at a read boundary are decoded
@@ -156,7 +172,9 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
             var pending = ByteArray(0)
             try {
                 while (true) {
-                    val n = nativeRead(h, buf)
+                    val n = readLock.withLock {
+                        if (readerThread === Thread.currentThread()) nativeRead(h, buf) else -1
+                    }
                     if (n <= 0) break
                     pending = decodeIntoBuffer(pending, buf, n, decoder, charBuf)
                     if (!charBuf.hasRemaining()) continue
@@ -169,8 +187,10 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
         }.apply {
             isDaemon = true
             name = "LocalShellReader"
-            start()
         }
+        // Registered before it starts: the reader checks this field before every read.
+        readerThread = reader
+        reader.start()
     }
 
     private fun decodeIntoBuffer(
@@ -247,6 +267,7 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
         @JvmStatic external fun nativeRead(handle: Long, buf: ByteArray): Int
         @JvmStatic external fun nativeWrite(handle: Long, data: ByteArray): Int
         @JvmStatic external fun nativeResize(handle: Long, col: Int, row: Int, widthPx: Int, heightPx: Int)
+        @JvmStatic external fun nativeInterrupt(handle: Long)
         @JvmStatic external fun nativeClose(handle: Long)
     }
 }

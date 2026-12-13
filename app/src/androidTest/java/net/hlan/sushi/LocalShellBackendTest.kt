@@ -12,6 +12,7 @@ import org.junit.Test
 import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
@@ -73,6 +74,47 @@ class LocalShellBackendTest {
         assertTrue(backend!!.isConnected())
         backend!!.disconnect()
         assertFalse("isConnected() should be false after disconnect", backend!!.isConnected())
+    }
+
+    @Test
+    fun disconnectWhileOutputIsStreamingEndsTheReader() {
+        val closed = CountDownLatch(1)
+        backend = LocalShellBackend(context)
+        val result = backend!!.connect(
+            onLine = {},
+            streamMode = true,
+            onConnectionClosed = { closed.countDown() },
+        )
+        Assume.assumeTrue("PTY unavailable on this target — skipping: ${result.message}", result.success)
+        Thread.sleep(300) // wait for shell to be ready
+        backend!!.sendCommand("while true; do echo sushi; done")
+        Thread.sleep(300) // the reader is now busy with a steady stream
+
+        backend!!.disconnect()
+
+        assertTrue(
+            "the reader should finish and report the close soon after disconnect()",
+            closed.await(5, TimeUnit.SECONDS)
+        )
+        assertFalse(backend!!.isConnected())
+    }
+
+    @Test
+    fun reconnectOnTheSameBackendReceivesOutputAgain() {
+        val lines = Collections.synchronizedList(mutableListOf<String>())
+        assumePtyAvailable(onLine = { lines.add(it) })
+        Thread.sleep(300)
+        backend!!.disconnect()
+
+        val result = backend!!.connect(onLine = { lines.add(it) }, streamMode = true)
+        assertTrue("second connect() should succeed: ${result.message}", result.success)
+        val marker = "SUSHI_PTY_RECONNECT_${System.currentTimeMillis()}"
+        Thread.sleep(300)
+        backend!!.sendCommand("echo $marker")
+
+        waitUntil(timeoutMs = 5_000, message = "Output should contain marker '$marker'") {
+            synchronized(lines) { lines.any { it.contains(marker) } }
+        }
     }
 
     @Test
