@@ -143,7 +143,7 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
     implementation("com.google.api-client:google-api-client-android:2.9.4")
     implementation("com.google.api-client:google-api-client-gson:2.9.4")
-    implementation("com.google.http-client:google-http-client-android:2.2.0")
+    implementation("com.google.http-client:google-http-client-android:2.2.1")
     implementation("com.google.apis:google-api-services-drive:v3-rev20230815-2.0.0")
 
     val coroutines_version = "1.11.0"
