@@ -170,7 +170,7 @@ dependencies {
     "minifiedDebugImplementation"("androidx.compose.ui:ui-test-manifest")
 
     implementation("com.squareup.moshi:moshi-kotlin:1.15.2")
-    implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutines_version")
