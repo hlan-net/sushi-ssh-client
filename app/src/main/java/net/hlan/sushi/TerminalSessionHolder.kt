@@ -49,6 +49,10 @@ object TerminalSessionHolder {
 
     fun getActiveBackend(): TerminalBackend? = activeSession?.backend
 
+    /** The live session's backend when that session is on [hostId] and still connected. */
+    fun connectedBackendFor(hostId: String): TerminalBackend? =
+        activeSession?.takeIf { it.config.id == hostId && it.backend.isConnected() }?.backend
+
     /** Non-null only when the active session is SSH. */
     fun getActiveSshClient(): SshClient? = activeSession?.sshClient
 

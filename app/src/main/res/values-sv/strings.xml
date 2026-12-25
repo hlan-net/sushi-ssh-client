@@ -375,6 +375,8 @@
     <string name="play_run_started">[Play] Startar %1$s på %2$s</string>
     <string name="play_run_finished">[Play] %1$s klar</string>
     <string name="play_run_failed">[Play] %1$s misslyckades: %2$s</string>
+    <string name="play_sent_to_terminal">[Play] %1$s skickad till terminalen på %2$s</string>
+    <string name="play_interactive_needs_terminal">%1$s körs i terminalen. Anslut först till %2$s på fliken Terminal.</string>
     <string name="play_missing_hosts">Lägg till minst en host innan du kör plays.</string>
     <string name="play_parameter_required">Detta värde krävs</string>
     <string name="play_script_hint_params">Använd {{ NAMN }} för parametrar. Exempel: restart {{ service }}</string>

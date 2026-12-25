@@ -178,4 +178,24 @@ class TerminalSessionHolderTest {
             TerminalSessionHolder.consumeExpectedDisconnect(config.id)
         )
     }
+
+    @Test
+    fun connectedBackendFor_returnsTheBackendOnlyForTheActiveHost() {
+        TerminalSessionHolder.setActiveConnection(backend, config)
+
+        assertEquals(backend, TerminalSessionHolder.connectedBackendFor(config.id))
+        assertNull(TerminalSessionHolder.connectedBackendFor("another-host"))
+    }
+
+    @Test
+    fun connectedBackendFor_isNullWithoutASessionOrWhenItHasDropped() {
+        assertNull(TerminalSessionHolder.connectedBackendFor(config.id))
+
+        val dropped = object : TerminalBackend by backend {
+            override fun isConnected() = false
+        }
+        TerminalSessionHolder.setActiveConnection(dropped, config)
+
+        assertNull(TerminalSessionHolder.connectedBackendFor(config.id))
+    }
 }
