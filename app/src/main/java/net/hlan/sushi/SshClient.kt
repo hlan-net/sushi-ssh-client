@@ -47,7 +47,8 @@ data class SshConnectionConfig(
     val jumpPort: Int = 22,
     val jumpUsername: String = "",
     val jumpPassword: String = "",
-    val jumpAuthPreference: String? = SshAuthPreference.AUTO.value
+    val jumpAuthPreference: String? = SshAuthPreference.AUTO.value,
+    val startupCommand: String? = null
 ) {
     fun hasJumpServer(): Boolean = jumpEnabled && (
         !jumpHostId.isNullOrBlank() || (jumpHost.isNotBlank() && jumpUsername.isNotBlank())
@@ -56,6 +57,9 @@ data class SshConnectionConfig(
     fun resolvedAuthPreference(): SshAuthPreference = SshAuthPreference.from(authPreference)
 
     fun resolvedJumpAuthPreference(): SshAuthPreference = SshAuthPreference.from(jumpAuthPreference)
+
+    /** The command to send once the shell is up, or null when the host has none. */
+    fun resolvedStartupCommand(): String? = startupCommand?.trim()?.takeIf { it.isNotEmpty() }
 
     fun displayTarget(): String {
         val core = when {
