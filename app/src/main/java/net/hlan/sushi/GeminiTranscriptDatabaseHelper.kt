@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -178,13 +179,17 @@ class GeminiTranscriptDatabaseHelper(context: Context) :
     /**
      * Never throws. The initial load runs in a scope nothing else handles, where a failure would
      * crash the app from a background thread, and after a write the row is already stored, so a
-     * failed re-read must not turn that write into an error. The list keeps its previous value.
+     * failed re-read must not turn that write into an error. The list keeps its previous value,
+     * and the failure is logged, since nothing else would show it.
      */
     private fun refreshSessionsFlow() {
-        runCatching { getAllSessions() }.onSuccess { _sessionsFlow.value = it }
+        runCatching { getAllSessions() }
+            .onSuccess { _sessionsFlow.value = it }
+            .onFailure { Log.w(TAG, "Could not read the Gemini session list; keeping the previous one", it) }
     }
 
     companion object {
+        private const val TAG = "GeminiTranscriptDb"
         private const val DATABASE_VERSION = 1
         private const val DATABASE_NAME = "sushi_gemini_transcripts.db"
         private const val TABLE = "transcripts"
