@@ -6,10 +6,12 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * SQLite-backed store for Gemini conversation transcripts.
@@ -24,12 +26,11 @@ class GeminiTranscriptDatabaseHelper(context: Context) :
     private val _sessionsFlow = MutableStateFlow<List<GeminiTranscriptSessionSummary>>(emptyList())
     val sessionsFlow: Flow<List<GeminiTranscriptSessionSummary>> = _sessionsFlow.asStateFlow()
 
-    init {
-        CoroutineScope(Dispatchers.IO).launch {
-            // Nothing above this scope handles a failure, so an unreadable database would
-            // otherwise crash the app from a background thread; the list just stays empty.
-            runCatching { refreshSessionsFlow() }
-        }
+    // Kept so that resetInstance() can wait for it: SQLiteOpenHelper reopens the database on the
+    // next read after close(), so a load still pending at reset would open the file later, on
+    // its own schedule, next to whichever helper replaced this one.
+    private val initialLoad: Job = CoroutineScope(Dispatchers.IO).launch {
+        refreshSessionsFlow()
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -174,8 +175,13 @@ class GeminiTranscriptDatabaseHelper(context: Context) :
         return rows
     }
 
+    /**
+     * Never throws. The initial load runs in a scope nothing else handles, where a failure would
+     * crash the app from a background thread, and after a write the row is already stored, so a
+     * failed re-read must not turn that write into an error. The list keeps its previous value.
+     */
     private fun refreshSessionsFlow() {
-        _sessionsFlow.value = getAllSessions()
+        runCatching { getAllSessions() }.onSuccess { _sessionsFlow.value = it }
     }
 
     companion object {
@@ -206,7 +212,10 @@ class GeminiTranscriptDatabaseHelper(context: Context) :
         @androidx.annotation.VisibleForTesting
         fun resetInstance() {
             synchronized(this) {
-                INSTANCE?.close()
+                INSTANCE?.let { helper ->
+                    runBlocking { helper.initialLoad.join() }
+                    helper.close()
+                }
                 INSTANCE = null
             }
         }
