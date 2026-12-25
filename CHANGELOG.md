@@ -6,6 +6,8 @@ The format is based on Keep a Changelog and follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
 ### Added
 - **Startup command per host**: The host editor has a *Startup command* field (Figma `node-id=105-2`). The command is typed into the shell after every successful connection to that host from the terminal, a reconnect included — `tmux attach || tmux new` puts each connection back in the same session. Empty means none. It is stored as the optional `startupCommand` field of the host, absent when unset, so hosts saved by earlier versions load unchanged. SSH hosts only; Plays, the connection test and the persona editor open their own connections and do not run it. A full-screen program started this way — `tmux` included — is sent correctly but does not render readably yet: the terminal still drops cursor addressing, which the terminal emulator of the rewrite plan (§3.3) is for. Commands with plain output work as they do when typed.
 - **One-time codes and other server sign-in prompts can be answered**: A server asking for a one-time code (2FA, Duo, Vault OTP), several answers in one round, or an answer shown as typed was declined silently over `keyboard-interactive`, and the connection failed as if the password were wrong. Those rounds now open a "Server sign-in" dialog (Figma `node-id=131-2`) naming the host that asks — the target or the jump host — with the server's instruction and one field per prompt, in the server's order and labelled with its own text, hidden unless the server asks for echo. Answers are never stored and the saved password is never prefilled. The stored password still answers a lone `Password:` prompt without the dialog, and a second password prompt after it was rejected is still declined, so a wrong saved password keeps its "wrong credentials" banner. Cancel, Back, or 120 s without an answer declines the round and shows no error; answers the server rejects end in "Sign-in failed — the server did not accept the answers." The method is still offered only to hosts whose login allows a password, so a key-only host that adds a one-time code (`publickey,keyboard-interactive`) is not reached yet. Closes the remaining part of #191.
@@ -29,7 +31,7 @@ The format is based on Keep a Changelog and follows semantic versioning.
 
 ### Changed
 - **Faster settings and Gemini history**: the encrypted preferences are opened once per process instead of on every read of a settings class, and the Gemini session list is one query instead of one per session.
-- **Dependencies**: removed `com.jcraft:jzlib` 1.1.3, which nothing used.
+- **Dependencies**: removed `com.jcraft:jzlib` 1.1.3, which nothing used. Updated: JSch 2.28.9; Compose BOM 2026.12.00 with the Kotlin Compose plugin 2.5.0; ML Kit GenAI Prompt 1.0.0, its first stable release; `androidx.core` 1.20.0; Google API Client 2.9.4 and HTTP Client 2.2.1; Android Gradle Plugin 9.5.3; Gradle 9.9.4.
 
 ## [0.9.0] - 2026-11-24
 

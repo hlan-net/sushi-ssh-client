@@ -37,6 +37,13 @@ An open source Android SSH client focused on fast connections, clean session man
 
 ## Recent Release Highlights
 
+### v0.10.0
+- **Startup Command per Host**: A host can carry a command that is typed into the shell after every connect, reconnects included — `cd ~/project`, a virtualenv, a status script. Full-screen programs such as `tmux` are started correctly but do not render readably yet.
+- **Server Sign-In Prompts**: One-time codes, 2FA challenges and servers that ask several questions at once are answered in a *Server sign-in* dialog instead of failing the login.
+- **Hosts Survive a Corrupt File**: A saved-hosts file that could not be read used to be replaced by an empty list on the next save. It is now backed up before every write and can be restored from Hosts.
+- **Stricter AI Command Safety**: The AI asks before running commands that only look read-only — a hidden write or second command, an option spelled with quotes, `tail -f` and others that never exit.
+- **Reboot Host Reboots**: The built-in *Reboot Host* Play ran `logout`; it now restarts the host.
+
 ### v0.9.0
 - **Full-Screen AI Conversation**: The Gemini conversation is a screen of its own instead of a fixed-height dialog, and the CONFIRM question sits in the transcript rather than popping a second dialog on top.
 - **Survives Rotation**: Turning the phone mid-command no longer discards the transcript or the question the AI was about to ask.
