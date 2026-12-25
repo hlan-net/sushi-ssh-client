@@ -278,6 +278,7 @@ class DeviceQaSuiteTest {
             onView(withId(R.id.ssh_username_layout)).check(matches(not(isDisplayed())))
             onView(withId(R.id.ssh_password_layout)).check(matches(not(isDisplayed())))
             onView(withId(R.id.auth_preference_layout)).check(matches(not(isDisplayed())))
+            onView(withId(R.id.startup_command_layout)).check(matches(not(isDisplayed())))
             onView(withId(R.id.jump_enabled_switch)).check(matches(not(isDisplayed())))
 
             // Delete button must be hidden so the synthetic host cannot be removed

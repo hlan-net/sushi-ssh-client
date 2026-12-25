@@ -1,24 +1,30 @@
 package net.hlan.sushi
 
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The per-host startup command: what counts as "none", and that the field keeps the saved-hosts
- * JSON readable in both directions (the rewrite plan's §4.1 data contract).
+ * The per-host startup command: what counts as "none", what a connect sends, and that the field
+ * keeps the saved-hosts JSON readable in both directions (the rewrite plan's §4.1 data contract).
  */
 class StartupCommandTest {
 
-    // Built the way SshSettings builds its own adapter.
-    private val hostListAdapter = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
-        .adapter<List<SshConnectionConfig>>(
-            Types.newParameterizedType(List::class.java, SshConnectionConfig::class.java)
-        )
+    private val hostListAdapter = SshSettings.hostListAdapter
+
+    /** Records what is typed into the interactive shell; [FakeTerminalBackend] only records exec. */
+    private class RecordingBackend(
+        private val delegate: TerminalBackend = FakeTerminalBackend()
+    ) : TerminalBackend by delegate {
+        val sent = mutableListOf<String>()
+
+        override fun sendCommand(command: String): SshCommandResult {
+            sent.add(command)
+            return SshCommandResult(true, null, "Command sent")
+        }
+    }
 
     private fun host(startupCommand: String?) = SshConnectionConfig(
         id = "h1",
@@ -39,6 +45,25 @@ class StartupCommandTest {
     @Test
     fun resolvedStartupCommand_trimsSurroundingWhitespace() {
         assertEquals("tmux attach || tmux new", host("  tmux attach || tmux new \n").resolvedStartupCommand())
+    }
+
+    @Test
+    fun sendStartupCommand_typesTheTrimmedCommandIntoTheShellOnce() {
+        val backend = RecordingBackend()
+
+        val result = backend.sendStartupCommand(host("  tmux attach || tmux new "))
+
+        assertEquals(listOf("tmux attach || tmux new"), backend.sent)
+        assertTrue(result?.success == true)
+    }
+
+    @Test
+    fun sendStartupCommand_sendsNothingWhenTheHostHasNone() {
+        val backend = RecordingBackend()
+
+        assertNull(backend.sendStartupCommand(host(null)))
+        assertNull(backend.sendStartupCommand(host("   ")))
+        assertTrue(backend.sent.isEmpty())
     }
 
     @Test

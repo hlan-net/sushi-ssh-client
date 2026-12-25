@@ -203,7 +203,9 @@ class TerminalActivity : AppCompatActivity() {
 
                     // Notify MainActivity that a terminal session is active
                     TerminalSessionHolder.setActiveConnection(client, config)
-                    sendStartupCommand(client, config)
+                    // Every successful connect passes through here, which is what makes the
+                    // startup command run again after a reconnect.
+                    lifecycleScope.launch(Dispatchers.IO) { client.sendStartupCommand(config) }
                 } else {
                     client.disconnect()
                     lastConnectFailure = result.reason
@@ -220,16 +222,6 @@ class TerminalActivity : AppCompatActivity() {
                 updateUi()
             }
         }
-    }
-
-    /**
-     * Typed into the interactive shell like the user's own input, so its output is the terminal's
-     * output. Every successful connect passes through here, which is what makes it run again
-     * after a reconnect.
-     */
-    private fun sendStartupCommand(client: TerminalBackend, config: SshConnectionConfig) {
-        val command = config.resolvedStartupCommand() ?: return
-        lifecycleScope.launch(Dispatchers.IO) { client.sendCommand(command) }
     }
 
     private fun newUserInfo(config: SshConnectionConfig): DialogUserInfo =
