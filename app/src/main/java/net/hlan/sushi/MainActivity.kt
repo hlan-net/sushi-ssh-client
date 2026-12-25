@@ -791,11 +791,10 @@ class MainActivity : AppCompatActivity() {
      * terminal's keystrokes are not recorded.
      */
     private fun recordPlayInCommandHistory(host: SshConnectionConfig, result: PlayRunResult) {
-        if (result.renderedCommand.isBlank() || !result.dispatched) {
-            return
-        }
-        if (result.carriesSecretValues) {
-            Log.d(TAG, "Not recording play in command history: command carries a secret value")
+        if (!result.isRecordable) {
+            if (result.carriesSecretValues) {
+                Log.d(TAG, "Not recording play in command history: command carries a secret value")
+            }
             return
         }
         runCatching {
@@ -818,7 +817,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Types an interactive Play into the terminal session that is open on [host]. It does not
+     * open a connection of its own: what it starts has to live in the PTY the user is looking at.
+     */
+    private fun runInteractivePlay(play: Play, host: SshConnectionConfig, values: Map<String, String>) {
+        val hostLabel = HostLabels.shortLabel(this, host)
+        val backend = TerminalSessionHolder.connectedBackendFor(host.id)
+        if (backend == null) {
+            val message = getString(R.string.play_interactive_needs_terminal, play.name, hostLabel)
+            appendSessionLog(getString(R.string.play_run_failed, play.name, message))
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val result = PlayRunner.execute(play = play, backend = backend, values = values, onLine = {})
+            recordPlayInCommandHistory(host, result)
+            withContext(Dispatchers.Main) {
+                if (result.success) {
+                    appendSessionLog(getString(R.string.play_sent_to_terminal, play.name, hostLabel))
+                } else {
+                    appendSessionLog(getString(R.string.play_run_failed, play.name, result.message))
+                    Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     private fun runPlay(play: Play, host: SshConnectionConfig, values: Map<String, String>) {
+        if (play.interactive) {
+            runInteractivePlay(play, host, values)
+            return
+        }
         isPlayRunning = true
         updateSessionUi()
         appendSessionLog(getString(R.string.play_run_started, play.name, host.displayTarget()))

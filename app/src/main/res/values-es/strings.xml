@@ -375,6 +375,8 @@
     <string name="play_run_started">[Play] Iniciando %1$s en %2$s</string>
     <string name="play_run_finished">[Play] %1$s finalizado</string>
     <string name="play_run_failed">[Play] %1$s fallido: %2$s</string>
+    <string name="play_sent_to_terminal">[Play] %1$s enviado al terminal en %2$s</string>
+    <string name="play_interactive_needs_terminal">%1$s se ejecuta en el terminal. Conéctate primero a %2$s en la pestaña Terminal.</string>
     <string name="play_missing_hosts">Añade al menos un host antes de ejecutar plays.</string>
     <string name="play_parameter_required">Este valor es obligatorio</string>
     <string name="play_script_hint_params">Usa {{ NOMBRE }} para los parámetros. Ejemplo: restart {{ service }}</string>

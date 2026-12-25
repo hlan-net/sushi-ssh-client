@@ -2,6 +2,17 @@
 -keep class net.hlan.sushi.PhraseDatabaseHelper$Companion { void resetInstance(); }
 -keep class net.hlan.sushi.PlayDatabaseHelper$Companion { void resetInstance(); }
 
+# PlayDatabaseHelperMigrationTest opens a database file of its own through the two-argument
+# constructor and calls update() and getPlayByName() directly; R8 may inline or drop them.
+-keepclassmembers class net.hlan.sushi.PlayDatabaseHelper {
+    <init>(android.content.Context, java.lang.String);
+    public *;
+}
+-keepclassmembers class net.hlan.sushi.Play {
+    <init>(...);
+    public *;
+}
+
 # TerminalSessionHolder.getActiveSshClient() and getActiveConfig() have no production callers;
 # R8 removes them as dead code. Keep for instrumented test access.
 -keepclassmembers class net.hlan.sushi.TerminalSessionHolder {

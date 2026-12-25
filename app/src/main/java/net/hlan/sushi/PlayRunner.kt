@@ -22,8 +22,23 @@ data class PlayRunResult(
      * False when the play was rejected before execution, or the backend could not start it at
      * all; callers must not record such a run as a command that ran.
      */
-    val dispatched: Boolean = false
-)
+    val dispatched: Boolean = false,
+    /**
+     * Whether the command was typed into the live terminal session — an interactive Play — rather
+     * than run on an exec channel. Its output is the terminal's output, so [outputLines] is empty
+     * and [exitStatus] null, and [success] says only that it was sent.
+     */
+    val sentToTerminal: Boolean = false
+) {
+    /**
+     * Whether this run belongs in the command history: a command that reached a shell, carries
+     * no secret, and was not typed into the terminal. An interactive Play is left out for the
+     * reason the terminal's own keystrokes are — and because what it starts may print a
+     * credential, as an agent's pairing link is.
+     */
+    val isRecordable: Boolean
+        get() = renderedCommand.isNotBlank() && dispatched && !carriesSecretValues && !sentToTerminal
+}
 
 object PlayRunner {
     private val placeholderRegex = Regex("\\{\\{\\s*([A-Za-z0-9_]+)\\s*\\}\\}")
@@ -36,6 +51,10 @@ object PlayRunner {
      * [LocalShellBackend]. Each case uses [TerminalBackend.execCommand] which runs the
      * rendered script in an isolated channel/subprocess so the interactive PTY session is
      * not affected.
+     *
+     * An [interactive][Play.interactive] Play is the exception: its rendered script is typed
+     * into [backend]'s PTY with [TerminalBackend.sendCommand], so the caller passes the live
+     * terminal session. [timeoutSec] and [onLine] do not apply to it.
      *
      * @param play The play to execute.
      * @param backend A [TerminalBackend] that has been connected (or can exec without connecting,
@@ -75,6 +94,18 @@ object PlayRunner {
         }
 
         val carriesSecretValues = carriesSecretValues(parameters, effectiveValues)
+
+        if (play.interactive) {
+            val sent = backend.sendCommand(rendered)
+            return PlayRunResult(
+                success = sent.success,
+                message = if (sent.success) "Sent to terminal" else sent.message.ifBlank { "Play failed" },
+                renderedCommand = rendered,
+                carriesSecretValues = carriesSecretValues,
+                dispatched = sent.success && sent.dispatched,
+                sentToTerminal = true
+            )
+        }
 
         val result = backend.execCommand(rendered, timeoutSec * 1_000L)
         val lines = result.message.lines().filter { it.isNotEmpty() }

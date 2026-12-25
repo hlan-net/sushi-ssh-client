@@ -180,7 +180,7 @@ the sheet and the chips, is on the Proposals page:
 Three PRs, each releasable, in this order. The first two are general Play
 features with their own value.
 
-1. **Interactive Plays** — `Play.interactive`, persisted as a new column:
+1. **Interactive Plays** *(done)* — `Play.interactive`, persisted as a new column:
    `sushi_plays.db` is at schema version 2 with no such column
    (`PlayDatabaseHelper.kt`), so this PR carries the v2 → v3 migration
    (`ALTER TABLE plays ADD COLUMN interactive INTEGER NOT NULL DEFAULT 0`)

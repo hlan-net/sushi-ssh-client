@@ -375,6 +375,8 @@
     <string name="play_run_started">[Play] Käynnistetään %1$s kohteessa %2$s</string>
     <string name="play_run_finished">[Play] %1$s valmis</string>
     <string name="play_run_failed">[Play] %1$s epäonnistui: %2$s</string>
+    <string name="play_sent_to_terminal">[Play] %1$s lähetetty terminaaliin kohteessa %2$s</string>
+    <string name="play_interactive_needs_terminal">%1$s ajetaan terminaalissa. Yhdistä ensin kohteeseen %2$s Terminaali-välilehdellä.</string>
     <string name="play_missing_hosts">Lisää vähintään yksi host ennen playjen suorittamista.</string>
     <string name="play_parameter_required">Tämä arvo vaaditaan</string>
     <string name="play_script_hint_params">Käytä parametreille muotoa {{ NIMI }}. Esimerkki: restart {{ service }}</string>

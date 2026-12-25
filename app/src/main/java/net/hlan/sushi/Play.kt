@@ -9,7 +9,13 @@ data class Play(
     val description: String,
     val scriptTemplate: String,
     val parametersJson: String = "[]",
-    val managed: Boolean = false
+    val managed: Boolean = false,
+    /**
+     * Whether the rendered script is typed into the live terminal session instead of run on a
+     * separate exec channel — for a program that runs for hours and needs a TTY. Such a Play has
+     * no timeout and no captured output, and is never recorded in the command history.
+     */
+    val interactive: Boolean = false
 )
 
 data class PlayParameter(
