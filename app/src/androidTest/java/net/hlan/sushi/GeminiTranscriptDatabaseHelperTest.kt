@@ -1,9 +1,13 @@
 package net.hlan.sushi
 
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -26,15 +30,15 @@ class GeminiTranscriptDatabaseHelperTest {
     @Before
     fun setUp() {
         GeminiTranscriptDatabaseHelper.resetInstance()
-        context.deleteDatabase("sushi_gemini_transcripts.db")
+        context.deleteDatabase(DATABASE_NAME)
         helper = GeminiTranscriptDatabaseHelper.getInstance(context)
         helper.clearAll()
     }
 
     @After
     fun tearDown() {
-        helper.clearAll()
         GeminiTranscriptDatabaseHelper.resetInstance()
+        context.deleteDatabase(DATABASE_NAME)
     }
 
     @Test
@@ -140,6 +144,42 @@ class GeminiTranscriptDatabaseHelperTest {
         assertTrue("getInstance should return the same singleton", a === b)
     }
 
+    @Test
+    fun initialLoad_thatFails_leavesSessionListEmptyInsteadOfCrashing() {
+        GeminiTranscriptDatabaseHelper.resetInstance()
+        context.deleteDatabase(DATABASE_NAME)
+        createDatabaseWithoutTranscriptsTable()
+
+        val broken = GeminiTranscriptDatabaseHelper.getInstance(context)
+        // Returns only once the initial load has finished; an exception escaping that load
+        // would have killed the instrumentation process by then.
+        GeminiTranscriptDatabaseHelper.resetInstance()
+
+        assertTrue(runBlocking { broken.sessionsFlow.first() }.isEmpty())
+    }
+
+    @Test
+    fun resetInstance_leavesNoLoadThatReopensTheDatabase() {
+        val databaseFile = context.getDatabasePath(DATABASE_NAME)
+        repeat(RESET_ITERATIONS) {
+            GeminiTranscriptDatabaseHelper.resetInstance()
+            context.deleteDatabase(DATABASE_NAME)
+            GeminiTranscriptDatabaseHelper.getInstance(context)
+            GeminiTranscriptDatabaseHelper.resetInstance()
+            context.deleteDatabase(DATABASE_NAME)
+
+            Thread.sleep(RESET_SETTLE_MS)
+            assertFalse("a reset helper reopened the database", databaseFile.exists())
+        }
+    }
+
+    /** At the helper's schema version, so it runs neither onCreate nor onUpgrade on open. */
+    private fun createDatabaseWithoutTranscriptsTable() {
+        val databaseFile = context.getDatabasePath(DATABASE_NAME)
+        databaseFile.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(databaseFile, null).use { it.version = 1 }
+    }
+
     private fun sampleRecord(
         sessionId: String = "s",
         hostId: String? = "host-1",
@@ -161,4 +201,10 @@ class GeminiTranscriptDatabaseHelperTest {
         commandOutput = commandOutput,
         success = success
     )
+
+    private companion object {
+        const val DATABASE_NAME = "sushi_gemini_transcripts.db"
+        const val RESET_ITERATIONS = 20
+        const val RESET_SETTLE_MS = 20L
+    }
 }
