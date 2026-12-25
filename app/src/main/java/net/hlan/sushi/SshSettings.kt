@@ -2,15 +2,13 @@ package net.hlan.sushi
 
 import android.content.Context
 import android.util.Log
+import com.squareup.moshi.JsonAdapter
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 class SshSettings(private val context: Context) {
     private val prefs = SecurePrefs.get(context)
-    private val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
-    private val listType = Types.newParameterizedType(List::class.java, SshConnectionConfig::class.java)
-    private val hostListAdapter = moshi.adapter<List<SshConnectionConfig>>(listType)
 
     // Global Key Pair
     fun getPrivateKey(): String? = prefs.getString(KEY_PRIVATE_KEY, null)
@@ -255,6 +253,11 @@ class SshSettings(private val context: Context) {
     }
 
     companion object {
+        /** The saved-hosts JSON format. Internal so a JVM test reads and writes it as the app does. */
+        internal val hostListAdapter: JsonAdapter<List<SshConnectionConfig>> =
+            Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
+                .adapter(Types.newParameterizedType(List::class.java, SshConnectionConfig::class.java))
+
         private const val TAG = "SshSettings"
         private const val KEY_PRIVATE_KEY = "ssh_private_key"
         private const val KEY_PUBLIC_KEY = "ssh_public_key"

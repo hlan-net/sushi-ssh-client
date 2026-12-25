@@ -33,3 +33,10 @@ interface TerminalBackend {
         onChunk: ((String) -> Unit)? = null
     ): SshCommandResult
 }
+
+/**
+ * Types [config]'s startup command into the interactive shell, like the user's own input, so its
+ * output is the terminal's output. Returns null, sending nothing, when the host has none.
+ */
+fun TerminalBackend.sendStartupCommand(config: SshConnectionConfig): SshCommandResult? =
+    config.resolvedStartupCommand()?.let { sendCommand(it) }

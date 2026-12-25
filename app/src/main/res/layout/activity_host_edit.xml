@@ -125,6 +125,27 @@
                 android:inputType="none" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/startup_command_layout"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:hint="@string/startup_command_hint"
+            app:helperText="@string/startup_command_helper"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/auth_preference_layout">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/startup_command_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:importantForAutofill="no"
+                android:inputType="text|textNoSuggestions"
+                android:maxLines="1" />
+        </com.google.android.material.textfield.TextInputLayout>
+
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/jump_enabled_switch"
             android:layout_width="0dp"
@@ -133,7 +154,7 @@
             android:text="@string/jump_enabled_label"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/auth_preference_layout" />
+            app:layout_constraintTop_toBottomOf="@id/startup_command_layout" />
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/jump_server_layout"

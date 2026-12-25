@@ -203,6 +203,9 @@ class TerminalActivity : AppCompatActivity() {
 
                     // Notify MainActivity that a terminal session is active
                     TerminalSessionHolder.setActiveConnection(client, config)
+                    // Every successful connect passes through here, which is what makes the
+                    // startup command run again after a reconnect.
+                    lifecycleScope.launch(Dispatchers.IO) { client.sendStartupCommand(config) }
                 } else {
                     client.disconnect()
                     lastConnectFailure = result.reason
