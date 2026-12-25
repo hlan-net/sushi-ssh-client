@@ -25,18 +25,10 @@ class PlayRunnerInteractiveTest {
         }
     }
 
-    private fun play(
-        interactive: Boolean,
-        script: String = "claude rc",
-        parameters: List<PlayParameter> = emptyList()
-    ) =
-        Play(
-            name = "Start agent",
-            description = "",
-            scriptTemplate = script,
-            parametersJson = PlayParameters.encode(parameters),
-            interactive = interactive
-        )
+    // No parameters JSON: `org.json` is an Android stub on the JVM, so parameters are the ones
+    // PlayRunner infers from the template's placeholders — each of them required.
+    private fun play(interactive: Boolean, script: String = "claude rc") =
+        Play(name = "Start agent", description = "", scriptTemplate = script, interactive = interactive)
 
     private fun run(
         play: Play,
@@ -87,9 +79,8 @@ class PlayRunnerInteractiveTest {
     @Test
     fun interactivePlay_rendersParametersShellQuoted() {
         val backend = RecordingBackend()
-        val directory = PlayParameter("dir", "Directory")
 
-        val play = play(interactive = true, script = "cd {{ dir }} && claude rc", parameters = listOf(directory))
+        val play = play(interactive = true, script = "cd {{ dir }} && claude rc")
         run(play, backend, mapOf("dir" to "it's here"))
 
         assertEquals(listOf("cd ${ShellUtils.shellQuote("it's here")} && claude rc"), backend.sent)
@@ -98,9 +89,8 @@ class PlayRunnerInteractiveTest {
     @Test
     fun interactivePlay_missingRequiredValue_sendsNothing() {
         val backend = RecordingBackend()
-        val directory = PlayParameter("dir", "Directory")
 
-        val play = play(interactive = true, script = "cd {{ dir }}", parameters = listOf(directory))
+        val play = play(interactive = true, script = "cd {{ dir }}")
         val (result, _) = run(play, backend)
 
         assertFalse(result.success)
