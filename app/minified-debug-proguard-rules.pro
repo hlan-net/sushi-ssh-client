@@ -13,6 +13,12 @@
     public *;
 }
 
+# PlayDiscoveredChoicesTest builds parameters, the choice memory and the picker field directly.
+-keepclassmembers class net.hlan.sushi.PlayParameter { <init>(...); public *; }
+-keepclassmembers class net.hlan.sushi.PlayParameters { public *; }
+-keepclassmembers class net.hlan.sushi.PlayChoiceMemory { <init>(...); public *; }
+-keepclassmembers class net.hlan.sushi.PlayChoiceField { <init>(...); public *; }
+
 # TerminalSessionHolder.getActiveSshClient() and getActiveConfig() have no production callers;
 # R8 removes them as dead code. Keep for instrumented test access.
 -keepclassmembers class net.hlan.sushi.TerminalSessionHolder {

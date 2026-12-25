@@ -379,6 +379,10 @@
     <string name="play_interactive_needs_terminal">%1$s ajetaan terminaalissa. Yhdistä ensin kohteeseen %2$s Terminaali-välilehdellä.</string>
     <string name="play_missing_hosts">Lisää vähintään yksi host ennen playjen suorittamista.</string>
     <string name="play_parameter_required">Tämä arvo vaaditaan</string>
+    <string name="play_choices_searching">Haetaan vaihtoehtoja…</string>
+    <string name="play_choices_none">Mitään ei löytynyt. Kirjoita arvo.</string>
+    <string name="play_choices_failed">Vaihtoehtoja ei voitu hakea. Kirjoita arvo.</string>
+    <string name="play_choices_needs_terminal">Yhdistä kohteeseen %1$s Terminaali-välilehdellä nähdäksesi vaihtoehdot, tai kirjoita arvo.</string>
     <string name="play_script_hint_params">Käytä parametreille muotoa {{ NIMI }}. Esimerkki: restart {{ service }}</string>
     <string name="play_param_example_prefix">esim. %1$s</string>
     <string name="play_param_back">Takaisin</string>

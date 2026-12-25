@@ -25,7 +25,13 @@ data class PlayParameter(
     val secret: Boolean = false,
     val default: String? = null,
     val description: String? = null,
-    val example: String? = null
+    val example: String? = null,
+    /**
+     * A command whose output lines are the values to pick from, run on the target over the exec
+     * channel when the run dialog opens — the directories holding a marker file, for instance.
+     * The field stays free text; null means no picker.
+     */
+    val choicesCommand: String? = null
 )
 
 object PlayParameters {
@@ -53,7 +59,8 @@ object PlayParameters {
                             secret = item.optBoolean("secret", false),
                             default = item.optString("default").takeIf { it.isNotEmpty() },
                             description = item.optString("description").takeIf { it.isNotEmpty() },
-                            example = item.optString("example").takeIf { it.isNotEmpty() }
+                            example = item.optString("example").takeIf { it.isNotEmpty() },
+                            choicesCommand = item.optString("choicesCommand").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -72,6 +79,7 @@ object PlayParameters {
             parameter.default?.let { obj.put("default", it) }
             parameter.description?.let { obj.put("description", it) }
             parameter.example?.let { obj.put("example", it) }
+            parameter.choicesCommand?.let { obj.put("choicesCommand", it) }
             array.put(obj)
         }
         return array.toString()

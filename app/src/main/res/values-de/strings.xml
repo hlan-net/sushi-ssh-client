@@ -379,6 +379,10 @@
     <string name="play_interactive_needs_terminal">%1$s läuft im Terminal. Verbinde dich zuerst im Terminal-Tab mit %2$s.</string>
     <string name="play_missing_hosts">Füge mindestens einen Host hinzu, bevor du Plays ausführst.</string>
     <string name="play_parameter_required">Dieser Wert ist erforderlich</string>
+    <string name="play_choices_searching">Suche nach Auswahlmöglichkeiten…</string>
+    <string name="play_choices_none">Nichts gefunden. Gib einen Wert ein.</string>
+    <string name="play_choices_failed">Auswahl konnte nicht geladen werden. Gib einen Wert ein.</string>
+    <string name="play_choices_needs_terminal">Verbinde dich im Terminal-Tab mit %1$s, um eine Auswahl zu erhalten, oder gib einen Wert ein.</string>
     <string name="play_script_hint_params">Verwende {{ NAME }} für Parameter. Beispiel: restart {{ service }}</string>
     <string name="play_param_example_prefix">z. B. %1$s</string>
     <string name="play_param_back">Zurück</string>
