@@ -7,7 +7,7 @@ Sushi is an SSH client where the primary interface is talking *to* the connected
 
 ---
 
-## Current state — v0.9.0
+## Current state — v0.10.0
 
 The conversational foundation is complete:
 
@@ -17,6 +17,7 @@ The conversational foundation is complete:
 - Dual text + voice input in the conversation
 - Full-screen Compose conversation screen backed by `ConversationViewModel`, surviving rotation
 - Gemini Cloud (fast/capable, model resolved at call time) and on-device Nano support
+- Server sign-in dialog for one-time codes and other keyboard-interactive prompts; startup command per host
 - Conversation logs saved to `~/.sushi_logs/` on target
 - Figma UX gate and AI-assisted proposal workflow for the dev process
 
@@ -82,6 +83,8 @@ One PR each, in this order. Each leaves the app releasable.
 ---
 
 ## v0.9.x — Fixes and small features
+
+The items ticked here by 2026-12-25 shipped in v0.10.0 — a minor release, since the startup command and the sign-in dialog are features. The open ones carry over under the same heading.
 
 Taken as a set on 2026-09-21, after checking that none contradicts another or the v0.9.0 work. Each is its own PR. Dependencies and ordering are stated where they exist; everything else can go in any order. The four that touch a layout — startup command field, status line, search bar, reconnect banner — share one [Figma proposal card](https://www.figma.com/design/heP71zbxhc6Mtgpghp0dDw/Sushi?node-id=105-2).
 
@@ -165,4 +168,4 @@ Interesting directions that depend on the conversational core being solid first.
 
 ---
 
-*Last updated: 2026-11-24*
+*Last updated: 2026-12-25*
