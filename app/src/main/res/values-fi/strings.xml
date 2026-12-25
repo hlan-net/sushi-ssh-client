@@ -102,6 +102,8 @@
     <string name="ssh_username_hint">Käyttäjänimi</string>
     <string name="ssh_password_hint">Salasana</string>
     <string name="auth_method_hint">Todennusasetuksen etusija</string>
+    <string name="startup_command_hint">Käynnistyskomento</string>
+    <string name="startup_command_helper">Ajetaan jokaisella yhdistämisellä, myös uudelleenyhdistettäessä. Jätä tyhjäksi, jos et halua komentoa.</string>
     <string name="auth_method_auto">Automaattinen (suosi avainta, varana salasana)</string>
     <string name="auth_method_password">Vain salasana</string>
     <string name="auth_method_key">Vain SSH-avain</string>

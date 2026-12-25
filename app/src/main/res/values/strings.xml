@@ -110,6 +110,8 @@
     <string name="ssh_username_hint">Username</string>
     <string name="ssh_password_hint">Password</string>
     <string name="auth_method_hint">Authentication preference</string>
+    <string name="startup_command_hint">Startup command</string>
+    <string name="startup_command_helper">Runs on every connection, reconnects included. Leave empty to skip.</string>
     <string name="auth_method_auto">Auto (prefer key, fallback to password)</string>
     <string name="auth_method_password">Password only</string>
     <string name="auth_method_key">SSH key only</string>

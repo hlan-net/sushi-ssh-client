@@ -102,6 +102,8 @@
     <string name="ssh_username_hint">Benutzername</string>
     <string name="ssh_password_hint">Passwort</string>
     <string name="auth_method_hint">Authentifizierungsmethode</string>
+    <string name="startup_command_hint">Startbefehl</string>
+    <string name="startup_command_helper">Wird bei jeder Verbindung ausgeführt, auch beim erneuten Verbinden. Leer lassen, um ihn zu überspringen.</string>
     <string name="auth_method_auto">Automatisch (bevorzuge Schlüssel, Rückfall auf Passwort)</string>
     <string name="auth_method_password">Nur Passwort</string>
     <string name="auth_method_key">Nur SSH-Schlüssel</string>

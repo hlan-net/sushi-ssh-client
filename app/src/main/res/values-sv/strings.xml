@@ -102,6 +102,8 @@
     <string name="ssh_username_hint">Användarnamn</string>
     <string name="ssh_password_hint">Lösenord</string>
     <string name="auth_method_hint">Autentiseringspreferens</string>
+    <string name="startup_command_hint">Startkommando</string>
+    <string name="startup_command_helper">Körs vid varje anslutning, även vid återanslutning. Lämna tomt för att hoppa över.</string>
     <string name="auth_method_auto">Auto (föredra nyckel, reserv lösenord)</string>
     <string name="auth_method_password">Bara lösenord</string>
     <string name="auth_method_key">Bara SSH-nyckel</string>

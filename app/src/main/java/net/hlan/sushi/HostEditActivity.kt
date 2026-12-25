@@ -77,6 +77,7 @@ class HostEditActivity : AppCompatActivity() {
             binding.sshUsernameInput.setText(host.username)
             binding.sshPasswordInput.setText(host.password)
             binding.authPreferenceInput.setText(authLabelForValue(host.authPreference), false)
+            binding.startupCommandInput.setText(host.startupCommand.orEmpty())
 
             val jumpHostId = host.jumpHostId
             if (!jumpHostId.isNullOrBlank()) {
@@ -98,6 +99,7 @@ class HostEditActivity : AppCompatActivity() {
         binding.sshUsernameLayout.visibility = v
         binding.sshPasswordLayout.visibility = v
         binding.authPreferenceLayout.visibility = v
+        binding.startupCommandLayout.visibility = v
         binding.jumpEnabledSwitch.visibility = v
         binding.jumpServerLayout.visibility = View.GONE
         binding.jumpHelperText.visibility = View.GONE
@@ -162,7 +164,8 @@ class HostEditActivity : AppCompatActivity() {
             jumpHost = "",
             jumpPort = 22,
             jumpUsername = "",
-            jumpPassword = ""
+            jumpPassword = "",
+            startupCommand = binding.startupCommandInput.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
         )
     }
 

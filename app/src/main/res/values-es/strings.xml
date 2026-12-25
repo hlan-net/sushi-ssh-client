@@ -102,6 +102,8 @@
     <string name="ssh_username_hint">Usuario</string>
     <string name="ssh_password_hint">Contraseña</string>
     <string name="auth_method_hint">Preferencia de autenticación</string>
+    <string name="startup_command_hint">Comando de inicio</string>
+    <string name="startup_command_helper">Se ejecuta en cada conexión, incluidas las reconexiones. Déjalo vacío para omitirlo.</string>
     <string name="auth_method_auto">Auto (preferir clave, alternativa contraseña)</string>
     <string name="auth_method_password">Solo contraseña</string>
     <string name="auth_method_key">Solo clave SSH</string>
