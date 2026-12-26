@@ -71,7 +71,7 @@ object ManagedPlays {
      * not always bash. An existing `config.conf` is always kept.
      *
      * An existing `SUSHI.md` is replaced only when [overwrite] is set. Otherwise it is kept, except
-     * that the placeholders versions up to 0.11.0 wrote literally (`$(hostname)`, `$HW`, …) are
+     * that the placeholders versions up to 0.10.1 wrote literally (`$(hostname)`, `$HW`, …) are
      * filled in; everything else in the file, the user's edits included, stays.
      */
     fun buildInitPersonaScript(overwrite: Boolean = false): String {
