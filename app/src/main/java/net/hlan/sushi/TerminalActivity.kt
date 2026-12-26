@@ -81,7 +81,7 @@ class TerminalActivity : AppCompatActivity() {
         }
 
         binding.terminalEnterButton.setOnClickListener {
-            sendRaw("\n")
+            sendRaw(TerminalView.ENTER)
         }
         binding.terminalTabButton.setOnClickListener {
             sendRaw("\t")
@@ -365,7 +365,7 @@ class TerminalActivity : AppCompatActivity() {
         }
 
         val now = SystemClock.elapsedRealtime()
-        if (input == "\n" && lastRawInput == "\n" && now - lastRawInputAtMs < INPUT_DEDUP_WINDOW_MS) {
+        if (input == TerminalView.ENTER && lastRawInput == TerminalView.ENTER && now - lastRawInputAtMs < INPUT_DEDUP_WINDOW_MS) {
             return
         }
 
@@ -470,7 +470,7 @@ class TerminalActivity : AppCompatActivity() {
     private fun showPhrasePicker() {
         PhrasePickerHelper.showPicker(this, phraseDb) { phrase ->
             binding.terminalOutputText.appendLogLine(getString(R.string.phrase_sent_log, phrase.name))
-            sendRaw(phrase.command + "\n")
+            sendRaw(phrase.command + TerminalView.ENTER)
         }
     }
 

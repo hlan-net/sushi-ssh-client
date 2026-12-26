@@ -30,8 +30,8 @@ android {
         applicationId = "net.hlan.sushi"
         minSdk = 26
         targetSdk = 36
-        versionCode = versionCodeOverride ?: 30
-        versionName = versionNameOverride ?: "0.10.0"
+        versionCode = versionCodeOverride ?: 31
+        versionName = versionNameOverride ?: "0.10.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val runnerArgPrefix = "android.testInstrumentationRunnerArguments."
