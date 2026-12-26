@@ -33,6 +33,9 @@ class TerminalActivity : AppCompatActivity() {
     private val driveLogUploader by lazy { DriveLogUploader(this) }
     private val phraseDb by lazy { PhraseDatabaseHelper.getInstance(this) }
 
+    /** The Play this terminal was opened to run; cleared once typed, so a reconnect does not repeat it. */
+    private var pendingPlayName: String? = null
+
     private var sshClient: TerminalBackend? = null
     private var isConnecting = false
     private var isRetrying = false
@@ -118,6 +121,9 @@ class TerminalActivity : AppCompatActivity() {
         connectionMonitorHandler.postDelayed(connectionMonitorRunnable, CONNECTION_MONITOR_INTERVAL_MS)
         requestNotificationPermissionIfNeeded()
 
+        if (savedInstanceState == null) {
+            pendingPlayName = intent?.getStringExtra(EXTRA_PLAY_NAME)
+        }
         if (intent?.getBooleanExtra(EXTRA_AUTO_CONNECT, false) == true) {
             connectTerminal()
         }
@@ -151,7 +157,7 @@ class TerminalActivity : AppCompatActivity() {
         if (isConnecting) {
             return
         }
-        val config = sshSettings.getConfigOrNull()
+        val config = sessionConfig()
         if (config == null) {
             Toast.makeText(this, getString(R.string.ssh_missing_config), Toast.LENGTH_SHORT).show()
             return
@@ -205,7 +211,12 @@ class TerminalActivity : AppCompatActivity() {
                     TerminalSessionHolder.setActiveConnection(client, config)
                     // Every successful connect passes through here, which is what makes the
                     // startup command run again after a reconnect.
-                    lifecycleScope.launch(Dispatchers.IO) { client.sendStartupCommand(config) }
+                    val playName = pendingPlayName
+                    pendingPlayName = null
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        client.sendStartupCommand(config)
+                        playName?.let { runPlay(it, client) }
+                    }
                 } else {
                     client.disconnect()
                     lastConnectFailure = result.reason
@@ -220,6 +231,22 @@ class TerminalActivity : AppCompatActivity() {
                     }
                 }
                 updateUi()
+            }
+        }
+    }
+
+    /** The host this terminal was opened for, or the active one when the caller named none. */
+    private fun sessionConfig(): SshConnectionConfig? {
+        val hostId = intent?.getStringExtra(EXTRA_HOST_ID) ?: return sshSettings.getConfigOrNull()
+        return sshSettings.getConfigOrNull(hostId)
+    }
+
+    private suspend fun runPlay(name: String, client: TerminalBackend) {
+        val play = PlayDatabaseHelper.getInstance(this).getPlayByName(name)?.takeIf { it.interactive } ?: return
+        val result = PlayRunner.execute(play = play, backend = client, values = emptyMap(), onLine = {})
+        if (!result.success) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(this@TerminalActivity, result.message, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -425,7 +452,7 @@ class TerminalActivity : AppCompatActivity() {
             didLoseConnection -> getString(R.string.terminal_status_reconnect_needed)
             else -> getString(R.string.terminal_status_disconnected)
         }
-        val hostLabel = sshSettings.getConfigOrNull()?.displayTarget()
+        val hostLabel = sessionConfig()?.displayTarget()
         binding.terminalConnectButton.text = when {
             connected && hostLabel != null -> getString(R.string.action_end_session_host, hostLabel)
             connected -> getString(R.string.action_end_session)
@@ -476,6 +503,8 @@ class TerminalActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_AUTO_CONNECT = "extra_auto_connect"
+        private const val EXTRA_HOST_ID = "extra_host_id"
+        private const val EXTRA_PLAY_NAME = "extra_play_name"
         private const val CONNECTION_MONITOR_INTERVAL_MS = 1500L
         private const val CONNECT_RETRY_DELAY_MS = 1200L
         private const val INPUT_DEDUP_WINDOW_MS = 150L
@@ -483,5 +512,14 @@ class TerminalActivity : AppCompatActivity() {
         fun createIntent(context: Context, autoConnect: Boolean): Intent {
             return Intent(context, TerminalActivity::class.java).putExtra(EXTRA_AUTO_CONNECT, autoConnect)
         }
+
+        /**
+         * Connects to [hostId], without making it the active host, and types the interactive Play
+         * called [playName] into the session. The Play must not need parameter values.
+         */
+        fun createPlayIntent(context: Context, hostId: String, playName: String): Intent =
+            createIntent(context, autoConnect = true)
+                .putExtra(EXTRA_HOST_ID, hostId)
+                .putExtra(EXTRA_PLAY_NAME, playName)
     }
 }

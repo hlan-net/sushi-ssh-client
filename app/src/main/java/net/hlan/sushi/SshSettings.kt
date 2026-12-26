@@ -179,9 +179,10 @@ class SshSettings(private val context: Context) {
         }
     }
 
-    fun getConfigOrNull(): SshConnectionConfig? {
-        val activeId = getActiveHostId() ?: return null
-        val host = getHosts().find { it.id == activeId } ?: return null
+    fun getConfigOrNull(): SshConnectionConfig? = getActiveHostId()?.let { getConfigOrNull(it) }
+
+    fun getConfigOrNull(hostId: String): SshConnectionConfig? {
+        val host = getHosts().find { it.id == hostId } ?: return null
         return resolveJumpServer(host.copy(privateKey = getPrivateKey()))
     }
 

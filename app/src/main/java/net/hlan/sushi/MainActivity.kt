@@ -47,6 +47,7 @@ import net.hlan.sushi.conversation.GeminiAvailability
 import net.hlan.sushi.databinding.ActivityMainBinding
 import net.hlan.sushi.databinding.PageMainPlaysBinding
 import net.hlan.sushi.databinding.PageMainTerminalBinding
+import net.hlan.sushi.firstplay.FirstPlayActivity
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -396,6 +397,9 @@ class MainActivity : AppCompatActivity() {
         }
         pageBinding.managePlaysButton.setOnClickListener {
             startActivity(Intent(this, PlaysActivity::class.java))
+        }
+        pageBinding.firstPlayButton.setOnClickListener {
+            startActivity(FirstPlayActivity.createIntent(this))
         }
         pageBinding.addHostButton.setOnClickListener {
             startActivity(Intent(this, HostsActivity::class.java))
@@ -820,10 +824,15 @@ class MainActivity : AppCompatActivity() {
     /**
      * Types an interactive Play into the terminal session that is open on [host]. It does not
      * open a connection of its own: what it starts has to live in the PTY the user is looking at.
+     * The local shell needs no sign-in, so with no session there the terminal is opened for it.
      */
     private fun runInteractivePlay(play: Play, host: SshConnectionConfig, values: Map<String, String>) {
         val hostLabel = HostLabels.shortLabel(this, host)
         val backend = TerminalSessionHolder.connectedBackendFor(host.id)
+        if (backend == null && host.kind == HostKind.LOCAL && values.isEmpty()) {
+            startActivity(TerminalActivity.createPlayIntent(this, host.id, play.name))
+            return
+        }
         if (backend == null) {
             val message = getString(R.string.play_interactive_needs_terminal, play.name, hostLabel)
             appendSessionLog(getString(R.string.play_run_failed, play.name, message))
