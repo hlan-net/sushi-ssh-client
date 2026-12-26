@@ -14,7 +14,7 @@ Sushi is an Android SSH client whose premise is talking *to* the connected syste
 - **SettingsActivity** — four pages: General (language, theme, terminal font size, manage Plays/Phrases, feedback → GitHub issue via device flow), SSH (hosts, keys, trusted host keys, test connection), Gemini (enable, API key, Flash/Pro, on-device Nano, auto-troubleshoot), Drive (Google sign-in via Credential Manager, always-save logs).
 - **HostsActivity / HostEditActivity** — connection profiles: alias, host, port, username, password, auth preference, optional jump host with its own auth preference; a seeded *Local shell* host runs a local PTY.
 - **KeysActivity** — generate / view / delete the key pair; passphrase-protected keys supported. **HostKeysActivity** — trusted server keys, remove.
-- **PlaysActivity / PhrasesActivity** — Plays (five managed built-ins plus the user's; parameters with defaults, examples, required/optional, `secret`) and quick-send Phrases.
+- **PlaysActivity / PhrasesActivity** — Plays (five managed built-ins plus the user's; parameters with defaults, examples, required/optional, `secret`) and quick-send Phrases. **FirstPlayActivity** — four-step wizard from the Plays tab that saves an *Uptime* Play and runs it in the local shell terminal.
 - **PersonaEditorActivity** — edit the target's `~/.config/sushi/SUSHI.md`, reset to default.
 - **SftpDownloadActivity**, **ShareActivity** (share sheet → SFTP upload), **AboutActivity**.
 - **Dialogs**: trust new host key / host key changed, unlock private key, Play run with parameter preview, delete confirmations.

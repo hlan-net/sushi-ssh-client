@@ -13,6 +13,10 @@
     public *;
 }
 
+# FirstPlayScreenTest builds the wizard's state directly, with values production never passes.
+-keep class net.hlan.sushi.firstplay.FirstPlay* { *; }
+-keep class net.hlan.sushi.firstplay.ExistingPlay { *; }
+
 # TerminalSessionHolder.getActiveSshClient() and getActiveConfig() have no production callers;
 # R8 removes them as dead code. Keep for instrumented test access.
 -keepclassmembers class net.hlan.sushi.TerminalSessionHolder {

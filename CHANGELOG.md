@@ -6,6 +6,15 @@ The format is based on Keep a Changelog and follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-26
+
+### Added
+- **A wizard for the first Play**: *Make your first Play* on the Plays tab (Figma `node-id=160-2`) explains in four steps what a Play is, saves one called *Uptime* that runs `uptime`, and runs it in a terminal on the local shell. What it leaves behind is an ordinary Play: it can be edited and deleted.
+- **Tutorial**: `docs/tutorials/pr-review-play.md` builds a Play that has the Antigravity CLI review the open pull requests of the repositories on a host.
+
+### Changed
+- **Interactive Plays open the local shell themselves**: with no terminal open on the local shell, an interactive Play without parameters now opens one and runs there instead of asking the user to connect first. SSH hosts still need an open terminal.
+
 ## [0.10.1] - 2026-12-26
 
 ### Added

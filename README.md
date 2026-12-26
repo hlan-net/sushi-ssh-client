@@ -18,7 +18,7 @@ An open source Android SSH client focused on fast connections, clean session man
 - Password, unencrypted private key, and encrypted private key (PEM / OpenSSH bcrypt) authentication.
 - Jump server (bastion host / proxy) support.
 - Phrase management with quick-execution and automated key deployment phrases.
-- Parameterized automated Plays with live preview and description support.
+- Parameterized automated Plays with live preview and description support. Tutorial: [review your open pull requests from the phone](docs/tutorials/pr-review-play.md).
 - Foreground service keep-alive ensuring sessions survive app backgrounding, switching apps, and 2FA prompts.
 
 ### 🤖 Conversational AI with Target System
@@ -36,6 +36,10 @@ An open source Android SSH client focused on fast connections, clean session man
 - Google Drive session log backups via modern Credential Manager.
 
 ## Recent Release Highlights
+
+### v0.11.0
+- **Your First Play, Step by Step**: *Make your first Play* on the Plays tab explains what a Play is, creates one that runs `uptime`, and runs it in the local shell terminal.
+- **Interactive Plays Open the Local Shell**: A Play that runs in the terminal opens the local shell itself when no session is there.
 
 ### v0.10.1
 - **Enter Submits in Full-Screen Programs**: Enter sent a line feed, which prompts such as Antigravity CLI's read as "insert a newline". It now sends a carriage return, as other terminals do.
