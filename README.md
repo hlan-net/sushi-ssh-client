@@ -37,6 +37,9 @@ An open source Android SSH client focused on fast connections, clean session man
 
 ## Recent Release Highlights
 
+### v0.10.1
+- **Enter Submits in Full-Screen Programs**: Enter sent a line feed, which prompts such as Antigravity CLI's read as "insert a newline". It now sends a carriage return, as other terminals do.
+
 ### v0.10.0
 - **Startup Command per Host**: A host can carry a command that is typed into the shell after every connect, reconnects included — `cd ~/project`, a virtualenv, a status script. Full-screen programs such as `tmux` are started correctly but do not render readably yet.
 - **Server Sign-In Prompts**: One-time codes, 2FA challenges and servers that ask several questions at once are answered in a *Server sign-in* dialog instead of failing the login.

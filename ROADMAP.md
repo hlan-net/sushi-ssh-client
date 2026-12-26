@@ -7,7 +7,7 @@ Sushi is an SSH client where the primary interface is talking *to* the connected
 
 ---
 
-## Current state — v0.10.0
+## Current state — v0.10.1
 
 The conversational foundation is complete:
 
@@ -168,4 +168,4 @@ Interesting directions that depend on the conversational core being solid first.
 
 ---
 
-*Last updated: 2026-12-25*
+*Last updated: 2026-12-26*
