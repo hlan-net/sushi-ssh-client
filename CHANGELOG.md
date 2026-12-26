@@ -15,6 +15,9 @@ The format is based on Keep a Changelog and follows semantic versioning.
 ### Changed
 - **Interactive Plays open the local shell themselves**: with no terminal open on the local shell, an interactive Play without parameters now opens one and runs there instead of asking the user to connect first. SSH hosts still need an open terminal.
 
+### Fixed
+- **Initialize AI Persona** wrote `$(hostname)`, `$HW` and the other system details into `SUSHI.md` as literal text, so the AI never learned which system it was on. They are now filled in. It also replaced an edited `SUSHI.md` and `config.conf` without asking, and failed on hosts whose login shell is not bash. The Play now keeps both files; in a `SUSHI.md` written by an earlier version it fills in the literal placeholders and leaves the rest alone. *Reset to default* in the persona editor still replaces `SUSHI.md`, and now keeps `config.conf`.
+
 ## [0.10.1] - 2026-12-26
 
 ### Added
