@@ -66,13 +66,22 @@ object ManagedPlays {
         return "mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && (grep -Fqx $quotedKey ~/.ssh/authorized_keys || echo $quotedKey >> ~/.ssh/authorized_keys)"
     }
 
-    fun buildInitPersonaScript(): String {
+    /**
+     * Creates the target's `~/.config/sushi/` for a POSIX `sh`: the login shell that runs it is
+     * not always bash. An existing `config.conf` is always kept.
+     *
+     * An existing `SUSHI.md` is replaced only when [overwrite] is set. Otherwise it is kept, except
+     * that the placeholders versions up to 0.11.0 wrote literally (`$(hostname)`, `$HW`, …) are
+     * filled in; everything else in the file, the user's edits included, stays.
+     */
+    fun buildInitPersonaScript(overwrite: Boolean = false): String {
         return """
-#!/bin/bash
 set -e
 SUSHI_DIR="${'$'}HOME/.config/sushi"
 LOGS_DIR="${'$'}HOME/.sushi_logs"
-mkdir -p "${'$'}SUSHI_DIR"/{scripts,knowledge} "${'$'}LOGS_DIR"
+PERSONA="${'$'}SUSHI_DIR/SUSHI.md"
+OVERWRITE=$overwrite
+mkdir -p "${'$'}SUSHI_DIR/scripts" "${'$'}SUSHI_DIR/knowledge" "${'$'}LOGS_DIR"
 
 # Detect system info
 OS=""
@@ -80,12 +89,14 @@ if [ -f /etc/os-release ]; then . /etc/os-release; OS="${'$'}PRETTY_NAME"; else 
 PKG_MGR="unknown"
 command -v apt >/dev/null 2>&1 && PKG_MGR="apt"
 command -v dnf >/dev/null 2>&1 && PKG_MGR="dnf"
-HW=$(cat /proc/device-tree/model 2>/dev/null | tr -d '\0' || echo "$(uname -m) system")
+HW=$(cat /proc/device-tree/model 2>/dev/null | tr -d '\0')
+[ -n "${'$'}HW" ] || HW="$(uname -m) system"
 IS_RPI=false
 [ -f /proc/device-tree/model ] && grep -qi "raspberry pi" /proc/device-tree/model && IS_RPI=true
 
-# Create SUSHI.md
-cat > "${'$'}SUSHI_DIR/SUSHI.md" <<'EOF'
+# The heredocs are unquoted, so the system details are filled in; backticks are escaped.
+write_persona() {
+cat > "${'$'}PERSONA" <<EOF
 # Sushi AI Persona Configuration
 
 You are the AI interface for this computer system. Respond as if you ARE this system.
@@ -95,7 +106,7 @@ The user is connected via SSH from an Android device. You are the target system,
 
 ## System Identity
 
-- **Hostname**: $(hostname)
+- **Hostname**: $(uname -n)
 - **Hardware**: ${'$'}HW
 - **Operating System**: ${'$'}OS
 - **Kernel**: $(uname -r)
@@ -116,12 +127,12 @@ df -h                       # Disk usage
 cat /proc/loadavg          # Load average
 EOF
 
-[ "${'$'}IS_RPI" = true ] && cat >> "${'$'}SUSHI_DIR/SUSHI.md" <<'EOF'
+[ "${'$'}IS_RPI" = true ] && cat >> "${'$'}PERSONA" <<EOF
 vcgencmd measure_temp      # CPU temperature
 vcgencmd get_throttled     # Throttling status
 EOF
 
-cat >> "${'$'}SUSHI_DIR/SUSHI.md" <<'EOF'
+cat >> "${'$'}PERSONA" <<EOF
 \`\`\`
 
 ### Service Management
@@ -158,9 +169,9 @@ grep <pattern> <file>
 - Status checks (systemctl status, df, free, uptime)
 EOF
 
-[ "${'$'}IS_RPI" = true ] && echo "- Raspberry Pi monitoring (vcgencmd)" >> "${'$'}SUSHI_DIR/SUSHI.md"
+[ "${'$'}IS_RPI" = true ] && echo "- Raspberry Pi monitoring (vcgencmd)" >> "${'$'}PERSONA"
 
-cat >> "${'$'}SUSHI_DIR/SUSHI.md" <<'EOF'
+cat >> "${'$'}PERSONA" <<EOF
 
 ## System Purpose
 
@@ -173,9 +184,9 @@ Currently: General-purpose Linux system.
 Normal parameters:
 EOF
 
-[ "${'$'}IS_RPI" = true ] && echo "- Temperature: 40-60°C normal, >80°C throttles" >> "${'$'}SUSHI_DIR/SUSHI.md"
+[ "${'$'}IS_RPI" = true ] && echo "- Temperature: 40-60°C normal, >80°C throttles" >> "${'$'}PERSONA"
 
-cat >> "${'$'}SUSHI_DIR/SUSHI.md" <<'EOF'
+cat >> "${'$'}PERSONA" <<EOF
 - Memory: Keep >10% free
 - Disk: Alert if >90% full
 - Load: Healthy when < CPU core count
@@ -188,9 +199,35 @@ Custom path: Edit ~/.config/sushi/config.conf
 ## Notes
 
 - Initialized: $(date '+%Y-%m-%d %H:%M:%S')
-- Sushi version: 0.5.0
 - Edit this file to add system-specific details
 EOF
+}
+
+# Fills in what earlier versions left as literal placeholders, and nothing else.
+repair_persona() {
+TMP=$(mktemp "${'$'}SUSHI_DIR/.SUSHI.md.XXXXXX")
+NODE=$(uname -n) HW="${'$'}HW" OS="${'$'}OS" KERNEL=$(uname -r) PKG="${'$'}PKG_MGR" NOW=$(date '+%Y-%m-%d %H:%M:%S') awk '
+${'$'}0 == "- **Hostname**: $(hostname)" { print "- **Hostname**: " ENVIRON["NODE"]; next }
+${'$'}0 == "- **Hardware**: ${'$'}HW" { print "- **Hardware**: " ENVIRON["HW"]; next }
+${'$'}0 == "- **Operating System**: ${'$'}OS" { print "- **Operating System**: " ENVIRON["OS"]; next }
+${'$'}0 == "- **Kernel**: $(uname -r)" { print "- **Kernel**: " ENVIRON["KERNEL"]; next }
+${'$'}0 == "- **Package Manager**: ${'$'}PKG_MGR" { print "- **Package Manager**: " ENVIRON["PKG"]; next }
+${'$'}0 == "- **User Home**: ${'$'}HOME" { print "- **User Home**: " ENVIRON["HOME"]; next }
+index(${'$'}0, "- Initialized: $(date ") == 1 { print "- Initialized: " ENVIRON["NOW"]; next }
+${'$'}0 == "\\`\\`\\`" || ${'$'}0 == "\\`\\`\\`bash" { gsub(/\\/, "") }
+{ print }' "${'$'}PERSONA" > "${'$'}TMP" && cat "${'$'}TMP" > "${'$'}PERSONA"
+rm -f "${'$'}TMP"
+}
+
+if [ "${'$'}OVERWRITE" = true ] || [ ! -s "${'$'}PERSONA" ]; then
+write_persona
+RESULT="✓ Sushi AI Persona initialized: ${'$'}SUSHI_DIR"
+elif grep -qF '**Hostname**: $(hostname)' "${'$'}PERSONA"; then
+repair_persona
+RESULT="✓ System details filled in, the rest of SUSHI.md kept: ${'$'}SUSHI_DIR"
+else
+RESULT="✓ Existing SUSHI.md kept: ${'$'}SUSHI_DIR"
+fi
 
 # Create profiler script
 cat > "${'$'}SUSHI_DIR/scripts/profile_system.sh" <<'PROF'
@@ -209,7 +246,7 @@ PROF
 chmod +x "${'$'}SUSHI_DIR/scripts/profile_system.sh"
 
 # Create config
-cat > "${'$'}SUSHI_DIR/config.conf" <<'CONF'
+[ -e "${'$'}SUSHI_DIR/config.conf" ] || cat > "${'$'}SUSHI_DIR/config.conf" <<'CONF'
 [logging]
 log_dir = ~/.sushi_logs
 
@@ -220,7 +257,7 @@ log_dir = ~/.sushi_logs
 # name = 
 CONF
 
-echo "✓ Sushi AI Persona initialized: ${'$'}SUSHI_DIR"
+echo "${'$'}RESULT"
         """.trimIndent()
     }
 }
