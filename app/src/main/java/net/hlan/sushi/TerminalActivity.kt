@@ -237,7 +237,7 @@ class TerminalActivity : AppCompatActivity() {
 
     /** The host this terminal was opened for, or the active one when the caller named none. */
     private fun sessionConfig(): SshConnectionConfig? {
-        val hostId = intent?.getStringExtra(EXTRA_HOST_ID) ?: return sshSettings.getConfigOrNull()
+        val hostId = intent?.getStringExtra(EXTRA_HOST_ID) ?: sshSettings.getActiveHostId()
         return sshSettings.getConfigOrNull(hostId)
     }
 

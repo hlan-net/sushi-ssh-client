@@ -7,11 +7,11 @@ Sushi is an SSH client where the primary interface is talking *to* the connected
 
 ---
 
-## Current state — v0.10.1
+## Current state — v0.11.0
 
 The conversational foundation is complete:
 
-- SSH client with terminal, Plays, jump-server support, key/password auth
+- SSH client with terminal, Plays (with a first-Play wizard), jump-server support, key/password auth
 - Target-side AI persona (`~/.config/sushi/SUSHI.md`) auto-generated on first use
 - Three-tier command safety: SAFE (auto-execute) / CONFIRM (ask first) / BLOCKED (never)
 - Dual text + voice input in the conversation

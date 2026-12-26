@@ -37,6 +37,10 @@ An open source Android SSH client focused on fast connections, clean session man
 
 ## Recent Release Highlights
 
+### v0.11.0
+- **Your First Play, Step by Step**: *Make your first Play* on the Plays tab explains what a Play is, creates one that runs `uptime`, and runs it in the local shell terminal.
+- **Interactive Plays Open the Local Shell**: A Play that runs in the terminal opens the local shell itself when no session is there.
+
 ### v0.10.1
 - **Enter Submits in Full-Screen Programs**: Enter sent a line feed, which prompts such as Antigravity CLI's read as "insert a newline". It now sends a carriage return, as other terminals do.
 

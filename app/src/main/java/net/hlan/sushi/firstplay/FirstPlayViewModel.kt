@@ -36,6 +36,9 @@ class FirstPlayViewModel(private val store: FirstPlayStore) : ViewModel() {
     }
 
     fun back() {
+        if (_state.value.isSaving) {
+            return
+        }
         when (_state.value.step) {
             FirstPlayStep.INTRO, FirstPlayStep.DONE -> close()
             FirstPlayStep.CREATE -> _state.update { it.copy(step = FirstPlayStep.INTRO) }
