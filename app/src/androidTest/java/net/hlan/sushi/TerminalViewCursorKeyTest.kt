@@ -85,7 +85,17 @@ class TerminalViewCursorKeyTest {
     fun committedNewline_sendsCarriageReturn() {
         val connection = view.onCreateInputConnection(EditorInfo())
         connection.commitText("\n", 1)
+        connection.commitText("\r", 1)
         connection.commitText("\r\n", 1)
+
+        assertEquals(listOf("\r", "\r", "\r"), sent)
+    }
+
+    /** The keypad's Enter is a key code of its own; it goes through both paths like the main one. */
+    @Test
+    fun numpadEnter_sendsCarriageReturn() {
+        pressKey(KeyEvent.KEYCODE_NUMPAD_ENTER)
+        view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_NUMPAD_ENTER))
 
         assertEquals(listOf("\r", "\r"), sent)
     }

@@ -118,7 +118,7 @@ class TerminalView @JvmOverloads constructor(
      * dispatched to the view itself.
      */
     private fun shellInputFor(keyCode: Int): String? = when (keyCode) {
-        KeyEvent.KEYCODE_ENTER -> ENTER
+        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> ENTER
         KeyEvent.KEYCODE_TAB -> "\t"
         KeyEvent.KEYCODE_DEL -> "\b"
         KeyEvent.KEYCODE_DPAD_UP -> CURSOR_UP
