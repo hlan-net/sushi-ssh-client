@@ -18,7 +18,7 @@ An open source Android SSH client focused on fast connections, clean session man
 - Password, unencrypted private key, and encrypted private key (PEM / OpenSSH bcrypt) authentication.
 - Jump server (bastion host / proxy) support.
 - Phrase management with quick-execution and automated key deployment phrases.
-- Parameterized automated Plays with live preview and description support.
+- Parameterized automated Plays with live preview and description support. Tutorial: [review your open pull requests from the phone](docs/tutorials/pr-review-play.md).
 - Foreground service keep-alive ensuring sessions survive app backgrounding, switching apps, and 2FA prompts.
 
 ### 🤖 Conversational AI with Target System
