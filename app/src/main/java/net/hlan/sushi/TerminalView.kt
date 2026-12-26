@@ -35,6 +35,14 @@ class TerminalView @JvmOverloads constructor(
 
     companion object {
         /**
+         * Enter as a terminal sends it: carriage return, not line feed. A shell takes either,
+         * because the PTY turns CR into LF (`ICRNL`) while it is in cooked mode and readline
+         * accepts both. A full-screen program in raw mode sees the byte itself, where LF is
+         * Ctrl+J — "insert a newline" rather than "submit" in agent prompts such as Antigravity.
+         */
+        const val ENTER = "\r"
+
+        /**
          * Cursor keys as xterm sends them with the cursor keypad in normal mode, which is what
          * readline expects for history. The app never enables DECCKM (`ESC [ ? 1 h`), so the
          * application-keypad forms (`ESC O A`) would not be the right thing to send.
@@ -110,7 +118,7 @@ class TerminalView @JvmOverloads constructor(
      * dispatched to the view itself.
      */
     private fun shellInputFor(keyCode: Int): String? = when (keyCode) {
-        KeyEvent.KEYCODE_ENTER -> "\n"
+        KeyEvent.KEYCODE_ENTER -> ENTER
         KeyEvent.KEYCODE_TAB -> "\t"
         KeyEvent.KEYCODE_DEL -> "\b"
         KeyEvent.KEYCODE_DPAD_UP -> CURSOR_UP
@@ -149,7 +157,7 @@ class TerminalView @JvmOverloads constructor(
                 val value = text?.toString().orEmpty()
                 if (value.isNotEmpty()) {
                     val normalized = when (value) {
-                        "\n", "\r\n" -> "\n"
+                        "\n", "\r", "\r\n" -> ENTER
                         else -> value.replace("\r", "").replace("\n", "")
                     }
                     if (normalized.isNotEmpty()) {

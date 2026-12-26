@@ -67,14 +67,27 @@ class TerminalViewCursorKeyTest {
         assertTrue(sent.isEmpty())
     }
 
-    /** The keys that already worked keep working. */
+    /**
+     * Enter is CR, as every terminal sends it. LF is Ctrl+J, which a raw-mode program such as an
+     * agent's prompt box reads as "insert a newline" instead of "submit".
+     */
     @Test
-    fun enterTabAndBackspace_areUnchanged() {
+    fun enterTabAndBackspace_sendTheirControlBytes() {
         pressKey(KeyEvent.KEYCODE_ENTER)
         pressKey(KeyEvent.KEYCODE_TAB)
         pressKey(KeyEvent.KEYCODE_DEL)
 
-        assertEquals(listOf("\n", "\t", "\b"), sent)
+        assertEquals(listOf("\r", "\t", "\b"), sent)
+    }
+
+    /** Soft keyboards may commit Enter as text instead of sending a key event. */
+    @Test
+    fun committedNewline_sendsCarriageReturn() {
+        val connection = view.onCreateInputConnection(EditorInfo())
+        connection.commitText("\n", 1)
+        connection.commitText("\r\n", 1)
+
+        assertEquals(listOf("\r", "\r"), sent)
     }
 
     // --- the path a physical keyboard actually takes ---
@@ -99,7 +112,7 @@ class TerminalViewCursorKeyTest {
         view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB))
         view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
 
-        assertEquals(listOf("\n", "\t", "\b"), sent)
+        assertEquals(listOf("\r", "\t", "\b"), sent)
     }
 
     /**

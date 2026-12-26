@@ -9,6 +9,9 @@ The format is based on Keep a Changelog and follows semantic versioning.
 ### Added
 - **Plays can run in the terminal session**: A Play marked `interactive` is typed into the open terminal session with `sendCommand` instead of run on a separate exec channel with a 30 s timeout — for a program that runs for hours and needs a TTY. It has no timeout and no captured output, is never recorded in the command history, and needs a terminal session open on the chosen host; without one it says so and sends nothing. `sushi_plays.db` goes from version 2 to 3 with a new `interactive` column, defaulting to off for every existing Play. No built-in Play is interactive yet and the Play editor has no switch for it: this is the first of three steps towards the remote agent launcher (`docs/features/remote-agent-launcher.md`, Figma `node-id=102-2`).
 
+### Fixed
+- **Enter did not submit in full-screen programs**: Enter was sent as a line feed (`\n`), which a shell accepts but a program reading the terminal in raw mode sees as Ctrl+J. Antigravity CLI binds that to "insert a newline", so a typed prompt was never submitted. The on-screen Enter key, the soft and hardware keyboards, and the Enter that ends a phrase now send a carriage return (`\r`), as other terminals do. Shells behave as before.
+
 ## [0.10.0] - 2026-12-25
 
 ### Added
