@@ -1,6 +1,7 @@
 package net.hlan.sushi
 
 import android.text.InputType
+import android.view.View
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -42,8 +43,9 @@ class PlayChoiceField(
         val lastUsed = memory.lastUsed(host.id, play, parameter)
         val command = parameter.choicesCommand.orEmpty()
         val backend = backendFor(host)
+        // Offered at once, so a slow discovery does not hold back the value used last time.
+        input.setSimpleItems(PlayChoices.parse("", lastUsed).toTypedArray())
         if (backend == null) {
-            input.setSimpleItems(PlayChoices.parse("", lastUsed).toTypedArray())
             layout.helperText = activity.getString(
                 R.string.play_choices_needs_terminal,
                 HostLabels.shortLabel(activity, host)
@@ -52,7 +54,7 @@ class PlayChoiceField(
         }
 
         layout.helperText = activity.getString(R.string.play_choices_searching)
-        activity.lifecycleScope.launch {
+        val discovery = activity.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { PlayChoices.load(backend, command, lastUsed) }
             when (result) {
                 is PlayChoices.Result.Found -> {
@@ -69,6 +71,13 @@ class PlayChoiceField(
                 }
             }
         }
+        // The dialog closing ends the wait; the command itself runs out on its own timeout.
+        input.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) {
+                discovery.cancel()
+            }
+        })
         return input
     }
 
