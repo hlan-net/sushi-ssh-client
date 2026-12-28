@@ -15,8 +15,8 @@ object PlayChoices {
         /** The command ran; [choices] may be empty. */
         data class Found(val choices: List<String>) : Result
 
-        /** The command could not be run or failed; [lastUsed] is still worth offering. */
-        data class Failed(val lastUsed: List<String>) : Result
+        /** The command could not be run, failed or timed out; nothing it printed is a choice. */
+        data object Failed : Result
     }
 
     /**
@@ -33,7 +33,7 @@ object PlayChoices {
         return if (result?.success == true) {
             Result.Found(parse(result.message, lastUsed))
         } else {
-            Result.Failed(parse("", lastUsed))
+            Result.Failed
         }
     }
 
@@ -43,11 +43,14 @@ object PlayChoices {
      * still lists it — a typed value the discovery does not find is remembered too.
      */
     internal fun parse(output: String, lastUsed: String?): List<String> {
-        val remembered = lastUsed?.trim()?.takeIf { it.isNotEmpty() }
         val discovered = output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
-        return (listOfNotNull(remembered).asSequence() + discovered)
+        return (lastUsedOnly(lastUsed).asSequence() + discovered)
             .distinct()
             .take(MAX_CHOICES)
             .toList()
     }
+
+    /** What there is to offer before the command has answered, or when it never does. */
+    fun lastUsedOnly(lastUsed: String?): List<String> =
+        listOfNotNull(lastUsed?.trim()?.takeIf { it.isNotEmpty() })
 }

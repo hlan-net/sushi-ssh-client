@@ -32,7 +32,14 @@ data class PlayParameter(
      * The field stays free text; null means no picker.
      */
     val choicesCommand: String? = null
-)
+) {
+    /**
+     * Whether the run dialog shows this parameter as a picker. A `secret` parameter never does:
+     * its value would be listed in a dropdown and remembered in plain preferences.
+     */
+    val offersChoices: Boolean
+        get() = !secret && !choicesCommand.isNullOrBlank()
+}
 
 object PlayParameters {
     private val placeholderRegex = Regex("\\{\\{\\s*([A-Za-z0-9_]+)\\s*\\}\\}")

@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.material.textfield.TextInputLayout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -102,16 +103,31 @@ class PlayDiscoveredChoicesTest {
         assertEquals("/home/me/src", memory.lastUsed(host.id, play, directory))
     }
 
-    private fun choicesShownFor(backend: TerminalBackend?): Pair<List<String>, String> {
+    @Test
+    fun parameter_offersChoices_onlyWithACommand_andNeverWhenSecret() {
+        assertTrue(directory.offersChoices)
+        assertFalse(PlayParameter("name", "Name").offersChoices)
+        assertFalse(PlayParameter("name", "Name", choicesCommand = "  ").offersChoices)
+        assertFalse(PlayParameter("token", "Token", secret = true, choicesCommand = "cat tokens").offersChoices)
+    }
+
+    /** The dropdown's items and the helper text once the field has left its searching state. */
+    private fun choicesShownFor(
+        backend: TerminalBackend?,
+        description: String? = null
+    ): Pair<List<String>, String> {
         var layout: TextInputLayout? = null
         var input: EditText? = null
         ActivityScenario.launch(PlaysActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val field = PlayChoiceField(activity, memory) { backend }
-                layout = TextInputLayout(activity).also { input = field.attach(it, play, directory, host) }
+                layout = TextInputLayout(activity).also {
+                    it.helperText = description
+                    input = field.attach(it, play, directory, host)
+                }
             }
             // The discovery runs on an IO thread and lands back on the main thread.
-            val searching = context.getString(R.string.play_choices_searching)
+            val searching = context.getString(R.string.play_choices_searching, HOST_LABEL)
             var helper = ""
             val deadline = System.currentTimeMillis() + LOAD_TIMEOUT_MS
             do {
@@ -132,17 +148,35 @@ class PlayDiscoveredChoicesTest {
     fun picker_offersTheBackendsLines_lastUsedFirst() {
         memory.remember(host.id, play, listOf(directory), mapOf("dir" to "/home/me/b"))
 
-        val (choices, _) = choicesShownFor(FixedOutputBackend("/home/me/a\n/home/me/b\n/home/me/c\n"))
+        val (choices, helper) = choicesShownFor(FixedOutputBackend("/home/me/a\n/home/me/b\n/home/me/c\n"))
 
         assertEquals(listOf("/home/me/b", "/home/me/a", "/home/me/c"), choices)
+        assertEquals(context.getString(R.string.play_choices_pick_or_type), helper)
     }
 
     @Test
-    fun picker_whenTheCommandFails_saysSo_andOffersNoErrorTextAsAChoice() {
-        val (choices, helper) = choicesShownFor(FixedOutputBackend("sh: find: not found", succeeds = false))
+    fun picker_onceChoicesAreFound_showsTheParametersDescriptionAgain() {
+        val (_, helper) = choicesShownFor(FixedOutputBackend("/home/me/a\n"), description = "Where the agent starts")
+
+        assertEquals("Where the agent starts", helper)
+    }
+
+    @Test
+    fun picker_whenTheCommandFindsNothing_saysSo() {
+        val (choices, helper) = choicesShownFor(FixedOutputBackend(""), description = "Where the agent starts")
 
         assertTrue(choices.isEmpty())
-        assertEquals(context.getString(R.string.play_choices_failed), helper)
+        assertEquals(context.getString(R.string.play_choices_none, HOST_LABEL), helper)
+    }
+
+    @Test
+    fun picker_whenTheCommandFails_saysSo_andOffersOnlyTheLastUsedValue_notTheErrorText() {
+        memory.remember(host.id, play, listOf(directory), mapOf("dir" to "/home/me/b"))
+
+        val (choices, helper) = choicesShownFor(FixedOutputBackend("sh: find: not found", succeeds = false))
+
+        assertEquals(listOf("/home/me/b"), choices)
+        assertEquals(context.getString(R.string.play_choices_failed, HOST_LABEL), helper)
     }
 
     @Test
@@ -152,10 +186,11 @@ class PlayDiscoveredChoicesTest {
         val (choices, helper) = choicesShownFor(backend = null)
 
         assertEquals(listOf("/home/me/b"), choices)
-        assertEquals(context.getString(R.string.play_choices_needs_terminal, "choices-test"), helper)
+        assertEquals(context.getString(R.string.play_choices_needs_terminal, HOST_LABEL), helper)
     }
 
     private companion object {
+        const val HOST_LABEL = "choices-test"
         const val LOAD_TIMEOUT_MS = 10_000L
         const val POLL_MS = 100L
     }

@@ -70,14 +70,18 @@ class PlayChoicesTest {
     }
 
     @Test
-    fun load_failedCommand_offersOnlyTheLastUsedValue_notItsErrorText() {
+    fun load_failedCommand_isAFailure_withNoneOfItsErrorTextAsChoices() {
         val backend = FakeTerminalBackend()
         backend.on(command, SshCommandResult(false, 127, "sh: find: not found"))
 
-        assertEquals(
-            PlayChoices.Result.Failed(listOf("/home/me/b")),
-            PlayChoices.load(backend, command, lastUsed = "/home/me/b")
-        )
+        assertEquals(PlayChoices.Result.Failed, PlayChoices.load(backend, command, lastUsed = "/home/me/b"))
+    }
+
+    @Test
+    fun lastUsedOnly_isTheTrimmedValue_orNothing() {
+        assertEquals(listOf("/home/me/b"), PlayChoices.lastUsedOnly(" /home/me/b "))
+        assertTrue(PlayChoices.lastUsedOnly("  ").isEmpty())
+        assertTrue(PlayChoices.lastUsedOnly(null).isEmpty())
     }
 
     @Test
@@ -85,6 +89,6 @@ class PlayChoicesTest {
         val backend = FakeTerminalBackend()
         backend.beforeExecute = { error("channel closed") }
 
-        assertEquals(PlayChoices.Result.Failed(emptyList()), PlayChoices.load(backend, command, lastUsed = null))
+        assertEquals(PlayChoices.Result.Failed, PlayChoices.load(backend, command, lastUsed = null))
     }
 }

@@ -678,7 +678,11 @@ class MainActivity : AppCompatActivity() {
 
         parameters.forEachIndexed { index, parameter ->
             addParameterField(container, fields, parameter, index > 0) { layout ->
-                choiceField.attach(layout, play, parameter, host)
+                if (parameter.offersChoices) {
+                    choiceField.attach(layout, play, parameter, host)
+                } else {
+                    addPlainParameterInput(layout, parameter)
+                }
             }
         }
 
@@ -736,7 +740,7 @@ class MainActivity : AppCompatActivity() {
         fields: MutableMap<PlayParameter, EditText>,
         parameter: PlayParameter,
         withTopMargin: Boolean,
-        attachChoiceField: (TextInputLayout) -> EditText
+        addInput: (TextInputLayout) -> EditText
     ) {
         val dp = resources.displayMetrics.density
         val hint = if (parameter.required && parameter.default.isNullOrBlank()) {
@@ -749,18 +753,7 @@ class MainActivity : AppCompatActivity() {
             parameter.description?.let { helperText = it }
                 ?: parameter.example?.let { helperText = getString(R.string.play_param_example_prefix, it) }
         }
-        val input: EditText = if (PlayChoiceMemory.remembers(parameter)) {
-            attachChoiceField(layout)
-        } else {
-            TextInputEditText(this).apply {
-                inputType = if (parameter.secret) {
-                    android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                } else {
-                    android.text.InputType.TYPE_CLASS_TEXT
-                }
-                parameter.default?.let { setText(it) }
-            }.also { layout.addView(it) }
-        }
+        val input = addInput(layout)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -768,6 +761,19 @@ class MainActivity : AppCompatActivity() {
         if (withTopMargin) lp.topMargin = (12 * dp).toInt()
         container.addView(layout, lp)
         fields[parameter] = input
+    }
+
+    private fun addPlainParameterInput(layout: TextInputLayout, parameter: PlayParameter): EditText {
+        val input = TextInputEditText(this).apply {
+            inputType = if (parameter.secret) {
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            } else {
+                android.text.InputType.TYPE_CLASS_TEXT
+            }
+            parameter.default?.let { setText(it) }
+        }
+        layout.addView(input)
+        return input
     }
 
     private fun collectAndValidatePlayValues(

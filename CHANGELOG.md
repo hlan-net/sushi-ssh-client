@@ -7,7 +7,7 @@ The format is based on Keep a Changelog and follows semantic versioning.
 ## [Unreleased]
 
 ### Added
-- **A Play parameter can offer choices found on the target**: A parameter with a `choicesCommand` runs that command over the exec channel when the run dialog opens and offers its output lines in a dropdown, with the value last used on that host first; the field stays free text throughout, so a slow or failing command leaves something to type into. The command runs on the terminal session already open on the host, or directly for the local shell — the dialog does not open an SSH connection of its own, and says so when there is no session. Values of `secret` parameters are never remembered. No built-in Play uses it yet and the Play editor cannot set it: second of three steps towards the remote agent launcher.
+- **A Play parameter can offer choices found on the target**: A parameter with a `choicesCommand` runs that command over the exec channel when the run dialog opens and offers its output lines in a dropdown, with the value last used on that host first; the field stays free text throughout, so a slow or failing command leaves something to type into. The command runs on the terminal session already open on the host, or directly for the local shell — the dialog does not open an SSH connection of its own. The text under the field says which state the picker is in and names the host: still looking, nothing found, could not list, or no session to ask through. Values of `secret` parameters are never remembered. No built-in Play uses it yet and the Play editor cannot set it: second of three steps towards the remote agent launcher.
 
 ## [0.11.0] - 2026-12-26
 

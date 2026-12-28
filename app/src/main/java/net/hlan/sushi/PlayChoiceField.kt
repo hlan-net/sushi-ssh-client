@@ -8,13 +8,25 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The run dialog's field for a Play parameter with a [PlayParameter.choicesCommand]: a text field
- * that stays editable throughout, with the choices discovered on the target offered as a
- * dropdown once they arrive. A slow or failing discovery leaves a field to type in, never a hang.
+ * The run dialog's field for a Play parameter that [offers choices][PlayParameter.offersChoices]:
+ * a text field that stays editable throughout, with the choices discovered on the target offered
+ * as a dropdown once they arrive. A slow or failing discovery leaves a field to type in, never a
+ * hang.
+ *
+ * The helper text under the field says which of five states it is in:
+ *
+ * | State | Dropdown | Helper text |
+ * |---|---|---|
+ * | no backend | last used value | connect on the Terminal tab, or type |
+ * | searching | last used value | looking for choices on the host |
+ * | found some | last used value, then the command's lines | the parameter's own description |
+ * | found none | last used value | nothing found, type a value |
+ * | failed | last used value | could not list, type a value |
  *
  * [backendFor] returns the backend to run the discovery on, or null when the host has none to
  * offer without opening a connection of its own.
@@ -39,46 +51,48 @@ class PlayChoiceField(
         layout.addView(input)
         layout.endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
 
-        val describedBy = layout.helperText
+        val hostLabel = HostLabels.shortLabel(activity, host)
+        // Whatever the caller put under the field — the parameter's description or example.
+        val description = layout.helperText
         val lastUsed = memory.lastUsed(host.id, play, parameter)
-        val command = parameter.choicesCommand.orEmpty()
-        val backend = backendFor(host)
         // Offered at once, so a slow discovery does not hold back the value used last time.
-        input.setSimpleItems(PlayChoices.parse("", lastUsed).toTypedArray())
+        input.setSimpleItems(PlayChoices.lastUsedOnly(lastUsed).toTypedArray())
+
+        val backend = backendFor(host)
         if (backend == null) {
-            layout.helperText = activity.getString(
-                R.string.play_choices_needs_terminal,
-                HostLabels.shortLabel(activity, host)
-            )
+            layout.helperText = activity.getString(R.string.play_choices_needs_terminal, hostLabel)
             return input
         }
 
-        layout.helperText = activity.getString(R.string.play_choices_searching)
+        layout.helperText = activity.getString(R.string.play_choices_searching, hostLabel)
         val discovery = activity.lifecycleScope.launch {
+            val command = parameter.choicesCommand.orEmpty()
             val result = withContext(Dispatchers.IO) { PlayChoices.load(backend, command, lastUsed) }
-            when (result) {
+            layout.helperText = when (result) {
                 is PlayChoices.Result.Found -> {
                     input.setSimpleItems(result.choices.toTypedArray())
-                    layout.helperText = if (result.choices.isEmpty()) {
-                        activity.getString(R.string.play_choices_none)
-                    } else {
-                        describedBy
+                    when {
+                        result.choices.isEmpty() -> activity.getString(R.string.play_choices_none, hostLabel)
+                        description.isNullOrBlank() -> activity.getString(R.string.play_choices_pick_or_type)
+                        else -> description
                     }
                 }
-                is PlayChoices.Result.Failed -> {
-                    input.setSimpleItems(result.lastUsed.toTypedArray())
-                    layout.helperText = activity.getString(R.string.play_choices_failed)
-                }
+                // The dropdown keeps the last used value it was given above.
+                PlayChoices.Result.Failed -> activity.getString(R.string.play_choices_failed, hostLabel)
             }
         }
-        // The dialog closing ends the wait; the command itself runs out on its own timeout.
-        input.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        cancelWhenDetached(input, discovery)
+        return input
+    }
+
+    /** The dialog closing ends the wait; the command itself runs out on its own timeout. */
+    private fun cancelWhenDetached(view: View, job: Job) {
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) = Unit
             override fun onViewDetachedFromWindow(view: View) {
-                discovery.cancel()
+                job.cancel()
             }
         })
-        return input
     }
 
     companion object {
