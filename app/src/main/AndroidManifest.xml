@@ -66,6 +66,10 @@
             android:exported="false"
             android:label="@string/plays_title" />
         <activity
+            android:name=".firstplay.FirstPlayActivity"
+            android:exported="false"
+            android:label="@string/action_first_play" />
+        <activity
             android:name=".HostsActivity"
             android:exported="false"
             android:label="@string/hosts_title" />

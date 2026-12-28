@@ -11,6 +11,8 @@ graph TD
     MA[MainActivity] --> TA[TerminalActivity]
     MA --> SA[SettingsActivity]
     MA --> HA[HostsActivity]
+    MA --> FP[FirstPlayActivity]
+    FP --> TA
     MA --> HE[HostEditActivity]
     MA --> GD((Gemini Dialog))
 

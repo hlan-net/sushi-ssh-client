@@ -7,8 +7,27 @@ The format is based on Keep a Changelog and follows semantic versioning.
 ## [Unreleased]
 
 ### Added
-- **Plays can run in the terminal session**: A Play marked `interactive` is typed into the open terminal session with `sendCommand` instead of run on a separate exec channel with a 30 s timeout — for a program that runs for hours and needs a TTY. It has no timeout and no captured output, is never recorded in the command history, and needs a terminal session open on the chosen host; without one it says so and sends nothing. `sushi_plays.db` goes from version 2 to 3 with a new `interactive` column, defaulting to off for every existing Play. No built-in Play is interactive yet and the Play editor has no switch for it: this is the first of three steps towards the remote agent launcher (`docs/features/remote-agent-launcher.md`, Figma `node-id=102-2`).
 - **A Play parameter can offer choices found on the target**: A parameter with a `choicesCommand` runs that command over the exec channel when the run dialog opens and offers its output lines in a dropdown, with the value last used on that host first; the field stays free text throughout, so a slow or failing command leaves something to type into. The command runs on the terminal session already open on the host, or directly for the local shell — the dialog does not open an SSH connection of its own, and says so when there is no session. Values of `secret` parameters are never remembered. No built-in Play uses it yet and the Play editor cannot set it: second of three steps towards the remote agent launcher.
+
+## [0.11.0] - 2026-12-26
+
+### Added
+- **A wizard for the first Play**: *Make your first Play* on the Plays tab (Figma `node-id=160-2`) explains in four steps what a Play is, saves one called *Uptime* that runs `uptime`, and runs it in a terminal on the local shell. What it leaves behind is an ordinary Play: it can be edited and deleted.
+- **Tutorial**: `docs/tutorials/pr-review-play.md` builds a Play that has the Antigravity CLI review the open pull requests of the repositories on a host.
+
+### Changed
+- **Interactive Plays open the local shell themselves**: with no terminal open on the local shell, an interactive Play without parameters now opens one and runs there instead of asking the user to connect first. SSH hosts still need an open terminal.
+
+### Fixed
+- **Initialize AI Persona** wrote `$(hostname)`, `$HW` and the other system details into `SUSHI.md` as literal text, so the AI never learned which system it was on. They are now filled in. It also replaced an edited `SUSHI.md` and `config.conf` without asking, and failed on hosts whose login shell is not bash. The Play now keeps both files; in a `SUSHI.md` written by an earlier version it fills in the literal placeholders and leaves the rest alone. *Reset to default* in the persona editor still replaces `SUSHI.md`, and now keeps `config.conf`.
+
+## [0.10.1] - 2026-12-26
+
+### Added
+- **Plays can run in the terminal session**: A Play marked `interactive` is typed into the open terminal session with `sendCommand` instead of run on a separate exec channel with a 30 s timeout — for a program that runs for hours and needs a TTY. It has no timeout and no captured output, is never recorded in the command history, and needs a terminal session open on the chosen host; without one it says so and sends nothing. `sushi_plays.db` goes from version 2 to 3 with a new `interactive` column, defaulting to off for every existing Play. No built-in Play is interactive yet and the Play editor has no switch for it: this is the first of three steps towards the remote agent launcher (`docs/features/remote-agent-launcher.md`, Figma `node-id=102-2`).
+
+### Fixed
+- **Enter did not submit in full-screen programs**: Enter was sent as a line feed (`\n`), which a shell accepts but a program reading the terminal in raw mode sees as Ctrl+J. Antigravity CLI binds that to "insert a newline", so a typed prompt was never submitted. The on-screen Enter key, the soft and hardware keyboards, and the Enter that ends a phrase now send a carriage return (`\r`), as other terminals do. The Enter on a numeric keypad, which was ignored, does the same. Shells behave as before.
 
 ## [0.10.0] - 2026-12-25
 

@@ -193,7 +193,7 @@ class PersonaEditorActivity : AppCompatActivity() {
 
         lifecycleScope.launch(Dispatchers.IO) {
             val outcome = withConnection(host) { client ->
-                client.execCommand(ManagedPlays.buildInitPersonaScript(), timeoutMs = RESET_TIMEOUT_MS)
+                client.execCommand(ManagedPlays.buildInitPersonaScript(overwrite = true), timeoutMs = RESET_TIMEOUT_MS)
             }
             withContext(Dispatchers.Main) {
                 if (outcome is ConnResult.Success && outcome.value.success) {
