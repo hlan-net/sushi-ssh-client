@@ -13,6 +13,12 @@
     public *;
 }
 
+# PlayDiscoveredChoicesTest builds parameters, the choice memory and the picker field directly.
+-keepclassmembers class net.hlan.sushi.PlayParameter { <init>(...); public *; }
+-keepclassmembers class net.hlan.sushi.PlayParameters { public *; }
+-keepclassmembers class net.hlan.sushi.PlayChoiceMemory { <init>(...); public *; }
+-keepclassmembers class net.hlan.sushi.PlayChoiceField { <init>(...); public *; }
+
 # FirstPlayScreenTest builds the wizard's state directly, with values production never passes.
 -keep class net.hlan.sushi.firstplay.FirstPlay* { *; }
 -keep class net.hlan.sushi.firstplay.ExistingPlay { *; }

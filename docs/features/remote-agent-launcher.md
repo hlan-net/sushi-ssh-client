@@ -188,7 +188,7 @@ features with their own value.
    false`. Then `PlayRunner` routing through `sendCommand`, the history
    exclusion, the "sent to terminal" state in the run dialog. Tests:
    `PlayRunner` unit tests for routing and the history rule.
-2. **Discovered choices** — `PlayParameter.choicesCommand`. Parameters are
+2. **Discovered choices** *(done)* — `PlayParameter.choicesCommand`. Parameters are
    JSON inside `parameters_json`, so no schema change: old rows decode with
    `choicesCommand = null`. The picker in the run dialog, per-host
    last-used memory. Tests: parameter encode/decode round-trip including a

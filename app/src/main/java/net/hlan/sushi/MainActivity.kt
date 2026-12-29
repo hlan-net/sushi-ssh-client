@@ -11,6 +11,7 @@ import android.speech.RecognizerIntent
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -671,10 +672,18 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).also { it.bottomMargin = smallGap })
 
-        val fields = linkedMapOf<PlayParameter, TextInputEditText>()
+        val fields = linkedMapOf<PlayParameter, EditText>()
+        val choiceMemory = PlayChoiceMemory(this)
+        val choiceField = PlayChoiceField(this, choiceMemory)
 
         parameters.forEachIndexed { index, parameter ->
-            addParameterField(container, fields, parameter, index > 0)
+            addParameterField(container, fields, parameter, index > 0) { layout ->
+                if (parameter.offersChoices) {
+                    choiceField.attach(layout, play, parameter, host)
+                } else {
+                    addPlainParameterInput(layout, parameter)
+                }
+            }
         }
 
         // Helper that re-renders preview from current field values
@@ -712,6 +721,7 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val values = collectAndValidatePlayValues(fields) ?: return@setOnClickListener
+                choiceMemory.remember(host.id, play, parameters, values)
                 dialog.dismiss()
                 runPlay(play, host, values)
             }
@@ -727,9 +737,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun addParameterField(
         container: LinearLayout,
-        fields: MutableMap<PlayParameter, TextInputEditText>,
+        fields: MutableMap<PlayParameter, EditText>,
         parameter: PlayParameter,
-        withTopMargin: Boolean
+        withTopMargin: Boolean,
+        addInput: (TextInputLayout) -> EditText
     ) {
         val dp = resources.displayMetrics.density
         val hint = if (parameter.required && parameter.default.isNullOrBlank()) {
@@ -742,15 +753,7 @@ class MainActivity : AppCompatActivity() {
             parameter.description?.let { helperText = it }
                 ?: parameter.example?.let { helperText = getString(R.string.play_param_example_prefix, it) }
         }
-        val input = TextInputEditText(this).apply {
-            inputType = if (parameter.secret) {
-                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            } else {
-                android.text.InputType.TYPE_CLASS_TEXT
-            }
-            parameter.default?.let { setText(it) }
-        }
-        layout.addView(input)
+        val input = addInput(layout)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -760,8 +763,21 @@ class MainActivity : AppCompatActivity() {
         fields[parameter] = input
     }
 
+    private fun addPlainParameterInput(layout: TextInputLayout, parameter: PlayParameter): EditText {
+        val input = TextInputEditText(this).apply {
+            inputType = if (parameter.secret) {
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            } else {
+                android.text.InputType.TYPE_CLASS_TEXT
+            }
+            parameter.default?.let { setText(it) }
+        }
+        layout.addView(input)
+        return input
+    }
+
     private fun collectAndValidatePlayValues(
-        fields: Map<PlayParameter, TextInputEditText>
+        fields: Map<PlayParameter, EditText>
     ): Map<String, String>? {
         val values = mutableMapOf<String, String>()
         var hasError = false
