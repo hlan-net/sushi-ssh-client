@@ -93,3 +93,8 @@
 -keep class androidx.compose.** { *; }
 -dontwarn androidx.compose.**
 
+# EmulatorTerminalTest types into the session through TerminalActivity.sendRaw, a private method
+# it reaches by name.
+-keepclassmembers class net.hlan.sushi.TerminalActivity {
+    private void sendRaw(java.lang.String);
+}
