@@ -344,10 +344,24 @@ class RemoteToolsTest {
         runCurrent()
 
         environment.time = RemoteTools.RESULT_RETENTION_MS + 1
-        approver.gate = null
-        tools.runCommand("h1", "uptime")
 
         assertEquals(CommandToolStatus.UNKNOWN_REQUEST, tools.commandResult("req-1").status)
+    }
+
+    @Test
+    fun retention_countsFromWhenTheCommandFinishedNotStarted() = runTest {
+        val gate = CompletableDeferred<Boolean>()
+        approver.gate = gate
+        val tools = tools()
+        assertEquals(CommandToolStatus.PENDING, tools.runCommand("h1", "systemctl restart nginx").status)
+
+        // Approved only after the retention time has passed since the request.
+        environment.time = RemoteTools.RESULT_RETENTION_MS + 1
+        gate.complete(true)
+        runCurrent()
+        environment.time += 1_000
+
+        assertEquals(CommandToolStatus.COMPLETED, tools.commandResult("req-1").status)
     }
 
     @Test

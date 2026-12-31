@@ -2,6 +2,7 @@ package net.hlan.sushi.tools
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -40,8 +41,11 @@ class RemoteTools(
 ) {
     private val pending = ConcurrentHashMap<String, Deferred<CommandToolResult>>()
 
-    /** When each entry of [pending] was started, for [dropStaleResults]. */
-    private val startedAt = ConcurrentHashMap<String, Long>()
+    /** When each finished entry of [pending] finished, for [dropStaleResults]. */
+    private val finishedAt = ConcurrentHashMap<String, Long>()
+
+    /** Makes "is there room" and "take the room" one step for concurrent calls. */
+    private val admission = Any()
 
     fun listHosts(): List<ToolHost> = environment.allowedHosts().map { host ->
         ToolHost(
@@ -83,29 +87,40 @@ class RemoteTools(
             )
         }
 
-        dropStaleResults()
-        if (pending.size >= MAX_PENDING) {
-            return CommandToolResult(
-                CommandToolStatus.FAILED,
-                "Too many commands are waiting for approval or collection in Sushi. Collect or wait for those first."
-            )
-        }
         val requestId = environment.newRequestId()
         val needsApproval = safety == CommandSafety.SafetyLevel.CONFIRM
-        val job = scope.async {
+        // Lazy, so the job exists to be counted before anything of it runs.
+        val job = scope.async(start = CoroutineStart.LAZY) {
             if (needsApproval && !approved(CommandApprovalRequest(requestId, host.id, nameOf(host), trimmed))) {
                 CommandToolResult(CommandToolStatus.DECLINED, "The user declined this command in Sushi.")
             } else {
                 execute(host, trimmed, timeoutMs)
             }
         }
-        pending[requestId] = job
-        startedAt[requestId] = environment.now()
+        val admitted = synchronized(admission) {
+            dropStaleResults()
+            if (pending.size >= MAX_PENDING) {
+                false
+            } else {
+                pending[requestId] = job
+                true
+            }
+        }
+        if (!admitted) {
+            job.cancel()
+            return CommandToolResult(
+                CommandToolStatus.FAILED,
+                "Too many commands are waiting for approval or collection in Sushi. Collect or wait for those first."
+            )
+        }
+        job.invokeOnCompletion { finishedAt[requestId] = environment.now() }
+        job.start()
         return await(requestId, job)
     }
 
     /** The result of a command an earlier call left [CommandToolStatus.PENDING]. */
     suspend fun commandResult(requestId: String): CommandToolResult {
+        synchronized(admission) { dropStaleResults() }
         val job = pending[requestId] ?: return alreadyCollected()
         return await(requestId, job)
     }
@@ -117,12 +132,10 @@ class RemoteTools(
      */
     private fun dropStaleResults() {
         val cutoff = environment.now() - RESULT_RETENTION_MS
-        startedAt.forEach { (requestId, started) ->
+        finishedAt.forEach { (requestId, finished) ->
             val job = pending[requestId]
-            if (job == null) {
-                startedAt.remove(requestId)
-            } else if (started < cutoff && job.isCompleted && pending.remove(requestId, job)) {
-                startedAt.remove(requestId)
+            if (job == null || (finished < cutoff && pending.remove(requestId, job))) {
+                finishedAt.remove(requestId)
             }
         }
     }
@@ -153,7 +166,7 @@ class RemoteTools(
         // Removed with the job as the expected value, so of two callers that waited on the same
         // request only one takes the result away.
         if (!pending.remove(requestId, job)) return alreadyCollected()
-        startedAt.remove(requestId)
+        finishedAt.remove(requestId)
         return result
     }
 
