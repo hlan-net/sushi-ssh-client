@@ -22,11 +22,15 @@ class OrderedInputSender(
     }
 
     fun submit(input: String) {
-        if (input.isEmpty() || worker.isShutdown) return
-        worker.execute {
-            val result = runCatching { send(input) }
-                .getOrElse { SshCommandResult(false, null, it.message.orEmpty()) }
-            if (!result.success) onFailure(result.message)
+        if (input.isEmpty()) return
+        // close() can run between any check here and the hand-over, so the rejection itself is
+        // what says the sender is closed.
+        runCatching {
+            worker.execute {
+                val result = runCatching { send(input) }
+                    .getOrElse { SshCommandResult(false, null, it.message.orEmpty()) }
+                if (!result.success) onFailure(result.message)
+            }
         }
     }
 

@@ -33,6 +33,10 @@ class EmulatorTerminalDisplay(
     private val mirror = TerminalBuffer()
     private var atLineStart = true
 
+    // Guarded by [mirror] too. The emulator's native state is freed by close(), while the
+    // session's reader thread may still be delivering output.
+    private var closed = false
+
     val focusRequester = FocusRequester()
 
     var acceptsInput by mutableStateOf(false)
@@ -51,6 +55,7 @@ class EmulatorTerminalDisplay(
     override fun appendOutput(chunk: String) {
         if (chunk.isEmpty()) return
         synchronized(mirror) {
+            if (closed) return
             mirror.append(chunk)
             atLineStart = chunk.endsWith("\n")
             emulator.writeInput(chunk.toByteArray(Charsets.UTF_8))
@@ -59,6 +64,7 @@ class EmulatorTerminalDisplay(
 
     override fun appendStatusLine(line: String) {
         synchronized(mirror) {
+            if (closed) return
             mirror.appendLine(line)
             // A terminal needs the carriage return as well: a bare line feed moves down a row
             // and stays in the column it was in.
@@ -80,16 +86,25 @@ class EmulatorTerminalDisplay(
     }
 
     fun pressKey(key: TerminalKey) {
-        emulator.dispatchKey(NO_MODIFIERS, key.emulatorKey)
+        synchronized(mirror) {
+            if (!closed) emulator.dispatchKey(NO_MODIFIERS, key.emulatorKey)
+        }
     }
 
     /** Pastes [text] the way the running program asked for it — bracketed, when it set that mode. */
     fun paste(text: String) {
-        emulator.pasteText(text)
+        synchronized(mirror) {
+            if (!closed) emulator.pasteText(text)
+        }
     }
 
+    /** Frees the emulator. Output and keys that arrive afterwards are dropped. */
     fun close() {
-        emulator.close()
+        synchronized(mirror) {
+            if (closed) return
+            closed = true
+            emulator.close()
+        }
     }
 
     private companion object {
