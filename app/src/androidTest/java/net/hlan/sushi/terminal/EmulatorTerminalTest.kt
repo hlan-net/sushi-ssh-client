@@ -122,7 +122,7 @@ class EmulatorTerminalTest {
     fun newScreen_showsItsBarAndHidesTheOldControls() {
         launchOnLocalShell()
 
-        waitFor("The status bar does not offer End") {
+        waitFor({ "The status bar does not offer End: ${screenLabels()}" }) {
             findOnScreen(context.getString(R.string.terminal_bar_end)) != null
         }
         scenario!!.onActivity { activity ->
@@ -165,7 +165,7 @@ class EmulatorTerminalTest {
      * way an accessibility service drives it.
      */
     private fun click(label: String) {
-        waitFor("Nothing on screen is labelled \"$label\"") { findOnScreen(label) != null }
+        waitFor({ "Nothing on screen is labelled \"$label\": ${screenLabels()}" }) { findOnScreen(label) != null }
         val node = findOnScreen(label) ?: throw AssertionError("\"$label\" went away")
         var target: AccessibilityNodeInfo? = node
         while (target != null && !target.isClickable) target = target.parent
@@ -176,9 +176,26 @@ class EmulatorTerminalTest {
     }
 
     private fun findOnScreen(label: String): AccessibilityNodeInfo? =
-        InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
-            ?.findAccessibilityNodeInfosByText(label)
-            ?.firstOrNull { it.text?.toString() == label || it.contentDescription?.toString() == label }
+        screenNodes().firstOrNull { it.text?.toString() == label || it.contentDescription?.toString() == label }
+
+    /** Every node of the active window, walked by hand: a search by text skips virtual nodes. */
+    private fun screenNodes(): List<AccessibilityNodeInfo> {
+        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+            ?: return emptyList()
+        val found = mutableListOf<AccessibilityNodeInfo>()
+        val pending = ArrayDeque(listOf(root))
+        while (pending.isNotEmpty()) {
+            val node = pending.removeFirst()
+            found += node
+            for (index in 0 until node.childCount) {
+                node.getChild(index)?.let { pending += it }
+            }
+        }
+        return found
+    }
+
+    private fun screenLabels(): String =
+        screenNodes().mapNotNull { (it.text ?: it.contentDescription)?.toString() }.toString()
 
     private fun awaitAnswer(): String {
         waitFor("The shell wrote no answer to ${answerFile.name}") {
@@ -187,13 +204,15 @@ class EmulatorTerminalTest {
         return answerFile.readText()
     }
 
-    private fun waitFor(message: String, condition: () -> Boolean) {
+    private fun waitFor(message: String, condition: () -> Boolean) = waitFor({ message }, condition)
+
+    private fun waitFor(message: () -> String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + TIMEOUT_MS
         while (System.currentTimeMillis() < deadline) {
             if (condition()) return
             Thread.sleep(POLL_MS)
         }
-        throw AssertionError(message)
+        throw AssertionError(message())
     }
 
     private fun assumePtyAvailable() {
