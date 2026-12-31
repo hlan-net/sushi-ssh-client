@@ -40,7 +40,7 @@ stays possible.
   runs. The assistant's own confirmation is not relied on — command output is text the
   assistant reads, and could talk it into approving the next command.
 - Output leaves the device, so it passes `SecretRedactor` (withheld whole for a command that
-  reads a secret source, recognisable secrets redacted otherwise) and an 8,000-character cap
+  reads a secret source, recognisable secrets redacted otherwise) and an 8,000-character cap, omission marker included,
   that keeps the start and the end.
 - Every command that reached the shell is in the command history with its raw result.
 - A call waits 60 seconds. After that it returns *pending* with a request id and the command

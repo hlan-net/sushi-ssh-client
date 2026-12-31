@@ -95,12 +95,14 @@ class RemoteTools(
 
     /** The result of a command an earlier call left [CommandToolStatus.PENDING]. */
     suspend fun commandResult(requestId: String): CommandToolResult {
-        val job = pending[requestId] ?: return CommandToolResult(
-            CommandToolStatus.UNKNOWN_REQUEST,
-            "No pending command has this request id. A result can be collected once."
-        )
+        val job = pending[requestId] ?: return alreadyCollected()
         return await(requestId, job)
     }
+
+    private fun alreadyCollected() = CommandToolResult(
+        CommandToolStatus.UNKNOWN_REQUEST,
+        "No pending command has this request id. A result can be collected once."
+    )
 
     private suspend fun await(requestId: String, job: Deferred<CommandToolResult>): CommandToolResult {
         // The timeout ends the wait, not the command: `job` lives in `scope`.
@@ -120,8 +122,9 @@ class RemoteTools(
                 requestId = requestId
             )
         }
-        pending.remove(requestId)
-        return result
+        // Removed with the job as the expected value, so of two callers that waited on the same
+        // request only one takes the result away.
+        return if (pending.remove(requestId, job)) result else alreadyCollected()
     }
 
     private suspend fun approved(request: CommandApprovalRequest): Boolean = try {
@@ -138,7 +141,14 @@ class RemoteTools(
         command: String,
         timeoutMs: Long
     ): CommandToolResult {
-        // Looked up again: the approval can take minutes and the connection may be gone.
+        // Both looked up again: the approval can take minutes, in which the user may have closed
+        // the host to assistants or the connection may have gone.
+        if (environment.allowedHosts().none { it.id == host.id }) {
+            return CommandToolResult(
+                CommandToolStatus.HOST_NOT_FOUND,
+                "${nameOf(host)} is no longer open to assistants in Sushi."
+            )
+        }
         val backend = environment.connectedBackend(host.id)?.takeIf { it.isConnected() }
             ?: return CommandToolResult(
                 CommandToolStatus.NOT_CONNECTED,
@@ -171,7 +181,8 @@ class RemoteTools(
     private fun nameOf(host: SshConnectionConfig): String = when {
         host.alias.isNotBlank() -> host.alias
         host.kind == HostKind.LOCAL -> LOCAL_NAME
-        else -> host.host
+        // Not the address: a host the user never named is told apart by its id.
+        else -> "$UNNAMED_PREFIX ${host.id.take(UNNAMED_ID_CHARS)}"
     }
 
     companion object {
@@ -181,12 +192,17 @@ class RemoteTools(
         /** Longest output handed to an assistant, in characters. */
         const val MAX_OUTPUT_CHARS = 8_000
 
+        /** Room kept for the omission marker, which carries a count of up to ten digits. */
+        private const val OMISSION_MARKER_CHARS = 48
+
         private const val LOCAL_NAME = "Local shell"
+        private const val UNNAMED_PREFIX = "Unnamed host"
+        private const val UNNAMED_ID_CHARS = 8
 
         /**
          * [output] as it may leave the device: withheld whole when [command] reads a secret
          * source, otherwise with recognisable secrets redacted and the middle cut out when it
-         * is longer than [MAX_OUTPUT_CHARS] — the start and the end are where a command says
+         * is longer than [MAX_OUTPUT_CHARS], marker included — the start and the end are where a command says
          * what it did and how it ended.
          */
         internal fun outgoingOutput(command: String, output: String): String {
@@ -194,7 +210,7 @@ class RemoteTools(
             // Redact before cutting, so a secret straddling the cut leaves no half behind.
             val redacted = SecretRedactor.redact(output)
             if (redacted.length <= MAX_OUTPUT_CHARS) return redacted
-            val half = MAX_OUTPUT_CHARS / 2
+            val half = (MAX_OUTPUT_CHARS - OMISSION_MARKER_CHARS) / 2
             val omitted = redacted.length - 2 * half
             return redacted.take(half) + "\n[… $omitted characters omitted …]\n" + redacted.takeLast(half)
         }

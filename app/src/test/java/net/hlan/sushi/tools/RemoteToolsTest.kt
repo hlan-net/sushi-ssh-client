@@ -1,8 +1,11 @@
 package net.hlan.sushi.tools
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.hlan.sushi.HostKind
 import net.hlan.sushi.SecretRedactor
@@ -20,6 +23,7 @@ import org.junit.Test
  * [RemoteTools] against a scripted backend and approver: which commands run, which wait for the
  * user, which never run, and what of their output is handed to the assistant.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class RemoteToolsTest {
 
     private class Backend(var connected: Boolean = true) : TerminalBackend {
@@ -53,7 +57,7 @@ class RemoteToolsTest {
     }
 
     private class Environment(
-        val hosts: List<SshConnectionConfig>,
+        var hosts: List<SshConnectionConfig>,
         val backends: MutableMap<String, Backend> = mutableMapOf()
     ) : RemoteToolsEnvironment {
         val recorded = mutableListOf<Pair<String, SshCommandResult>>()
@@ -116,14 +120,14 @@ class RemoteToolsTest {
     }
 
     @Test
-    fun listHosts_fallsBackToAddressAndLocalName() = runTest {
-        val unnamed = host("h3", "", address = "10.0.0.5")
+    fun listHosts_namesAnUnnamedHostByIdNotAddress() = runTest {
+        val unnamed = host("0a1b2c3d-ffff", "", address = "10.0.0.5")
         val local = SshConnectionConfig(
             kind = HostKind.LOCAL, id = "h4", host = "", port = 0, username = "", password = ""
         )
         val tools = RemoteTools(Environment(listOf(unnamed, local)), approver, backgroundScope)
 
-        assertEquals(listOf("10.0.0.5", "Local shell"), tools.listHosts().map { it.name })
+        assertEquals(listOf("Unnamed host 0a1b2c3d", "Local shell"), tools.listHosts().map { it.name })
     }
 
     @Test
@@ -267,6 +271,46 @@ class RemoteToolsTest {
     }
 
     @Test
+    fun hostClosedToAssistantsWhileWaitingForApproval_doesNotRun() = runTest {
+        val gate = CompletableDeferred<Boolean>()
+        approver.gate = gate
+        val tools = tools()
+
+        assertEquals(CommandToolStatus.PENDING, tools.runCommand("h1", "systemctl restart nginx").status)
+        environment.hosts = listOf(db)
+        gate.complete(true)
+
+        assertEquals(CommandToolStatus.HOST_NOT_FOUND, tools.commandResult("req-1").status)
+        assertTrue(backend.executed.isEmpty())
+    }
+
+    @Test
+    fun twoCallersWaitingOnOneRequest_onlyOneCollectsTheResult() = runTest {
+        val gate = CompletableDeferred<Boolean>()
+        approver.gate = gate
+        val tools = tools()
+        assertEquals(CommandToolStatus.PENDING, tools.runCommand("h1", "systemctl restart nginx").status)
+
+        val first = async { tools.commandResult("req-1") }
+        val second = async { tools.commandResult("req-1") }
+        runCurrent()
+        gate.complete(true)
+
+        assertEquals(
+            listOf(CommandToolStatus.COMPLETED, CommandToolStatus.UNKNOWN_REQUEST),
+            listOf(first.await().status, second.await().status).sortedBy { it.ordinal }
+        )
+        assertEquals(listOf("systemctl restart nginx"), backend.executed)
+    }
+
+    @Test
+    fun shellHistory_isWithheld() = runTest {
+        backend.results["history"] = SshCommandResult(true, 0, "  1  mysql -pS3cret")
+
+        assertEquals(SecretRedactor.WITHHELD_OUTPUT, tools().runCommand("h1", "history").output)
+    }
+
+    @Test
     fun unknownRequestId_isReported() = runTest {
         assertEquals(CommandToolStatus.UNKNOWN_REQUEST, tools().commandResult("req-404").status)
     }
@@ -321,7 +365,7 @@ class RemoteToolsTest {
 
         assertTrue(outgoing.startsWith("START"))
         assertTrue(outgoing.endsWith("END"))
-        assertTrue(outgoing.contains("12008 characters omitted"))
-        assertTrue(outgoing.length < RemoteTools.MAX_OUTPUT_CHARS + 100)
+        assertTrue(outgoing.contains("12056 characters omitted"))
+        assertTrue(outgoing.length <= RemoteTools.MAX_OUTPUT_CHARS)
     }
 }

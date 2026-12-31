@@ -92,6 +92,8 @@ object SecretRedactor {
         return when (program) {
             "set" -> arguments.isEmpty()
             "export", "declare", "typeset" -> arguments.all { it.startsWith("-") }
+            // The shell's own history: every command typed, inline passwords and tokens included.
+            "history", "fc" -> true
             else -> false
         }
     }
