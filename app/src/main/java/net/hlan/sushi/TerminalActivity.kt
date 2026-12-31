@@ -45,6 +45,7 @@ class TerminalActivity : AppCompatActivity() {
     private var lastRawInputAtMs: Long = 0L
     private var lastPrintableChunk: String = ""
     private var lastPrintableChunkAtMs: Long = 0L
+    private val inputWriter = TerminalInputWriter()
     private val connectionMonitorHandler = Handler(Looper.getMainLooper())
     private val connectionMonitorRunnable = Runnable {
         monitorConnection()
@@ -99,10 +100,10 @@ class TerminalActivity : AppCompatActivity() {
             sendRaw(TerminalView.CURSOR_DOWN)
         }
         binding.terminalCtrlCButton.setOnClickListener {
-            sshClient?.sendCtrlC()
+            sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlC() } }
         }
         binding.terminalCtrlDButton.setOnClickListener {
-            sshClient?.sendCtrlD()
+            sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlD() } }
         }
 
         binding.terminalPasteButton.setOnClickListener {
@@ -151,6 +152,7 @@ class TerminalActivity : AppCompatActivity() {
         super.onDestroy()
         connectionMonitorHandler.removeCallbacks(connectionMonitorRunnable)
         disconnectTerminal()
+        inputWriter.close()
     }
 
     private fun connectTerminal() {
@@ -403,14 +405,14 @@ class TerminalActivity : AppCompatActivity() {
         lastRawInput = input
         lastRawInputAtMs = now
 
-        Thread {
+        inputWriter.enqueue {
             val result = client.sendText(input)
             if (!result.success) {
                 runOnUiThread {
                     Toast.makeText(this@TerminalActivity, result.message, Toast.LENGTH_SHORT).show()
                 }
             }
-        }.start()
+        }
     }
 
     private fun shouldDropDuplicatePrintableChunk(input: String, now: Long): Boolean {
