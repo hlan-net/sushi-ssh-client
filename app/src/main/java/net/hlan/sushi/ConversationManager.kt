@@ -44,6 +44,13 @@ class ConversationManager(
         }
     }
 ) {
+    /**
+     * Whether prompts go to the on-device model and so never leave the phone. Anything else —
+     * the cloud client, or an [llm] passed in — gets the command history through
+     * [SecretRedactor].
+     */
+    private val promptStaysOnDevice = useNano && geminiNanoClient != null
+
     private val personaClient = PersonaClient(backend)
     private val conversationHistory = mutableListOf<ConversationTurn>()
     
@@ -607,8 +614,10 @@ $continuation
      * Recent commands on this host, rendered as a prompt section, or "" when history is
      * unavailable or empty.
      *
-     * Restricted to [CommandSource.CONVERSATION] entries: those already passed through the model
-     * once, so replaying them uploads nothing the model has not already seen.
+     * Restricted to [CommandSource.CONVERSATION] entries: those already passed through a model
+     * once. That does not make replaying them free — the earlier session may have run on the
+     * on-device model, and a `cat .env` the user asked for once should not ride along with every
+     * later question — so a cloud prompt gets them through [SecretRedactor].
      */
     private fun recentCommandsContext(): String {
         val store = commandHistoryStore ?: return ""
@@ -623,7 +632,8 @@ $continuation
         }
         return ConversationContextBuilder.recentCommandsSection(
             records = records,
-            hostLabel = hostLabel.orEmpty()
+            hostLabel = hostLabel.orEmpty(),
+            redactSecrets = !promptStaysOnDevice
         )
     }
 
