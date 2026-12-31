@@ -209,8 +209,14 @@ class TerminalActivity : AppCompatActivity() {
                     binding.terminalOutputText.appendLogLine(getString(R.string.session_connected_to, config.displayTarget()))
                     binding.terminalOutputText.requestFocus()
 
-                    // Notify MainActivity that a terminal session is active
-                    TerminalSessionHolder.setActiveConnection(client, config)
+                    // Notify MainActivity that a terminal session is active. What it gets types
+                    // through this terminal's queue, so a Play started from the Plays tab cannot
+                    // land inside input still on its way from here.
+                    TerminalSessionHolder.setActiveConnection(
+                        QueuedTerminalBackend(client, inputWriter),
+                        config,
+                        client as? SshClient
+                    )
                     // Every successful connect passes through here, which is what makes the
                     // startup command run again after a reconnect.
                     val playName = pendingPlayName
