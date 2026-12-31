@@ -28,7 +28,6 @@ import net.hlan.sushi.databinding.ActivityTerminalBinding
 import net.hlan.sushi.terminal.EmulatorTerminalDisplay
 import net.hlan.sushi.terminal.EmulatorTerminalScreen
 import net.hlan.sushi.terminal.LegacyTerminalDisplay
-import net.hlan.sushi.terminal.OrderedInputSender
 import net.hlan.sushi.terminal.TerminalDisplay
 import net.hlan.sushi.terminal.TerminalKey
 import net.hlan.sushi.terminal.TerminalPalette
@@ -52,20 +51,6 @@ class TerminalActivity : AppCompatActivity() {
     /** Set when this terminal runs on the emulator; null on the line-buffer view. */
     private var emulatorDisplay: EmulatorTerminalDisplay? = null
 
-    /**
-     * The emulator's input path. Its key presses and its answers to the program's queries must
-     * arrive in order, and none of [sendRaw]'s de-duplication applies: that exists for what the
-     * line-buffer view's input connection repeats.
-     */
-    private val emulatorInput = OrderedInputSender(
-        send = { input ->
-            sshClient?.sendText(input) ?: SshCommandResult(false, null, getString(R.string.terminal_status_disconnected))
-        },
-        onFailure = { message ->
-            runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
-        },
-    )
-
     @Volatile
     private var sshClient: TerminalBackend? = null
     private var isConnecting = false
@@ -76,6 +61,7 @@ class TerminalActivity : AppCompatActivity() {
     private var lastRawInputAtMs: Long = 0L
     private var lastPrintableChunk: String = ""
     private var lastPrintableChunkAtMs: Long = 0L
+    private val inputWriter = TerminalInputWriter()
     private val connectionMonitorHandler = Handler(Looper.getMainLooper())
     private val connectionMonitorRunnable = Runnable {
         monitorConnection()
@@ -136,10 +122,10 @@ class TerminalActivity : AppCompatActivity() {
             pressKey(TerminalKey.DOWN)
         }
         binding.terminalCtrlCButton.setOnClickListener {
-            sshClient?.sendCtrlC()
+            sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlC() } }
         }
         binding.terminalCtrlDButton.setOnClickListener {
-            sshClient?.sendCtrlD()
+            sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlD() } }
         }
 
         binding.terminalPasteButton.setOnClickListener {
@@ -188,7 +174,7 @@ class TerminalActivity : AppCompatActivity() {
         super.onDestroy()
         connectionMonitorHandler.removeCallbacks(connectionMonitorRunnable)
         disconnectTerminal()
-        emulatorInput.close()
+        inputWriter.close()
         emulatorDisplay?.close()
         emulatorDisplay = null
     }
@@ -200,7 +186,7 @@ class TerminalActivity : AppCompatActivity() {
     private fun setUpEmulator(): TerminalDisplay {
         val emulator = EmulatorTerminalDisplay(
             palette = TerminalPalette.from(this),
-            onInput = emulatorInput::submit,
+            onInput = ::writeToShell,
             onResize = { columns, rows ->
                 val client = sshClient
                 if (client != null) {
@@ -291,13 +277,21 @@ class TerminalActivity : AppCompatActivity() {
                     display.appendStatusLine(getString(R.string.session_connected_to, config.displayTarget()))
                     display.focusInput()
 
-                    // Notify MainActivity that a terminal session is active
-                    TerminalSessionHolder.setActiveConnection(client, config)
+                    // Notify MainActivity that a terminal session is active. What it gets types
+                    // through this terminal's queue, so a Play started from the Plays tab cannot
+                    // land inside input still on its way from here.
+                    TerminalSessionHolder.setActiveConnection(
+                        QueuedTerminalBackend(client, inputWriter),
+                        config,
+                        client as? SshClient
+                    )
                     // Every successful connect passes through here, which is what makes the
                     // startup command run again after a reconnect.
                     val playName = pendingPlayName
                     pendingPlayName = null
-                    lifecycleScope.launch(Dispatchers.IO) {
+                    // Queued here, before updateUi() lets the user type, so that nothing typed
+                    // right after connecting can land ahead of or inside these.
+                    inputWriter.enqueue {
                         // The PTY starts at the server's default size; the emulator's grid was
                         // laid out before there was a session to tell.
                         emulatorDisplay?.let { client.resizePty(it.columns, it.rows, 0, 0) }
@@ -328,11 +322,12 @@ class TerminalActivity : AppCompatActivity() {
         return sshSettings.getConfigOrNull(hostId)
     }
 
-    private suspend fun runPlay(name: String, client: TerminalBackend) {
+    /** Runs on [inputWriter]'s thread: the Play is typed into the shell like any other input. */
+    private fun runPlay(name: String, client: TerminalBackend) {
         val play = PlayDatabaseHelper.getInstance(this).getPlayByName(name)?.takeIf { it.interactive } ?: return
         val result = PlayRunner.execute(play = play, backend = client, values = emptyMap(), onLine = {})
         if (!result.success) {
-            withContext(Dispatchers.Main) {
+            runOnUiThread {
                 Toast.makeText(this@TerminalActivity, result.message, Toast.LENGTH_SHORT).show()
             }
         }
@@ -478,8 +473,10 @@ class TerminalActivity : AppCompatActivity() {
             return
         }
 
+        // None of the de-duplication below applies to the emulator: it exists for what the
+        // line-buffer view's input connection repeats.
         if (emulatorDisplay != null) {
-            emulatorInput.submit(input)
+            writeToShell(input)
             return
         }
 
@@ -495,14 +492,20 @@ class TerminalActivity : AppCompatActivity() {
         lastRawInput = input
         lastRawInputAtMs = now
 
-        Thread {
+        writeToShell(input)
+    }
+
+    /** Queues [input] for the session behind everything typed before it; a failed write is shown. */
+    private fun writeToShell(input: String) {
+        val client = sshClient ?: return
+        inputWriter.enqueue {
             val result = client.sendText(input)
             if (!result.success) {
                 runOnUiThread {
                     Toast.makeText(this@TerminalActivity, result.message, Toast.LENGTH_SHORT).show()
                 }
             }
-        }.start()
+        }
     }
 
     private fun shouldDropDuplicatePrintableChunk(input: String, now: Long): Boolean {

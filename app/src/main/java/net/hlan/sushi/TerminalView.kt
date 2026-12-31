@@ -156,13 +156,7 @@ class TerminalView @JvmOverloads constructor(
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
                 val value = text?.toString().orEmpty()
                 if (value.isNotEmpty()) {
-                    val normalized = when (value) {
-                        "\n", "\r", "\r\n" -> ENTER
-                        else -> value.replace("\r", "").replace("\n", "")
-                    }
-                    if (normalized.isNotEmpty()) {
-                        onInputText?.invoke(normalized)
-                    }
+                    onInputText?.invoke(CommittedText.toShellInput(value))
                 }
                 return true
             }

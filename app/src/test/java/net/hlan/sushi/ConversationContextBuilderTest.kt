@@ -112,6 +112,79 @@ class ConversationContextBuilderTest {
         assertTrue(section.contains("systemctl status nginx → (failed)"))
     }
 
+    @Test
+    fun recentCommandsSection_withholdsOutputOfSecretSource() {
+        val records = listOf(
+            historyRecord(command = "cat .env", output = "DATABASE_URL=postgres://app:hunter2@db/app", timestamp = 1L),
+            historyRecord(command = "uptime", output = "load 0.12", timestamp = 2L)
+        )
+
+        val section = ConversationContextBuilder.recentCommandsSection(records, "pi", fixedFormat)
+
+        assertTrue(section.contains("- [2026-04-28 14:32] cat .env → ${SecretRedactor.WITHHELD_OUTPUT}"))
+        assertTrue(section.contains("uptime → load 0.12"))
+        assertFalse(section.contains("hunter2"))
+        assertFalse(section.contains("DATABASE_URL"))
+        assertTrue("the model is told what the marker means", section.contains("Do not guess"))
+    }
+
+    @Test
+    fun recentCommandsSection_redactsKnownShapesInCommandAndOutput() {
+        val records = listOf(
+            historyRecord(
+                command = "curl -H 'Authorization: Bearer abcdef0123456789abcdef' https://api.example.test",
+                output = "{\"ok\":true,\"api_key\":\"s3cr3tvalue\"}",
+                timestamp = 1L
+            )
+        )
+
+        val section = ConversationContextBuilder.recentCommandsSection(records, "pi", fixedFormat)
+
+        assertFalse(section.contains("abcdef0123456789abcdef"))
+        assertFalse(section.contains("s3cr3tvalue"))
+        assertTrue(section.contains("https://api.example.test"))
+        assertTrue(section.contains("\"ok\":true"))
+        assertTrue(section.contains(SecretRedactor.REDACTED))
+    }
+
+    @Test
+    fun recentCommandsSection_redactsBeforeTruncating() {
+        // The secret starts inside the first 120 characters and ends after them: cutting first
+        // would leave a head of it that no pattern recognises any more.
+        val padding = "x".repeat(100)
+        val records = listOf(
+            historyRecord(command = "./deploy.sh", output = "$padding ghp_abcdefghijklmnopqrstuvwxyz0123456789", timestamp = 1L)
+        )
+
+        val section = ConversationContextBuilder.recentCommandsSection(records, "pi", fixedFormat)
+
+        assertFalse(section.contains("ghp_"))
+    }
+
+    @Test
+    fun recentCommandsSection_withNothingToHide_isUnchanged() {
+        val records = listOf(historyRecord(command = "df -h", output = "45G free", timestamp = 1L))
+
+        val redacted = ConversationContextBuilder.recentCommandsSection(records, "pi", fixedFormat)
+        val raw = ConversationContextBuilder.recentCommandsSection(records, "pi", fixedFormat, redactSecrets = false)
+
+        assertEquals(raw, redacted)
+        assertFalse(redacted.contains("Do not guess"))
+    }
+
+    @Test
+    fun recentCommandsSection_onDevice_keepsHistoryAsStored() {
+        val records = listOf(
+            historyRecord(command = "cat .env", output = "API_TOKEN=abc123", timestamp = 1L)
+        )
+
+        val section = ConversationContextBuilder.recentCommandsSection(
+            records, "pi", fixedFormat, redactSecrets = false
+        )
+
+        assertTrue(section.contains("cat .env → API_TOKEN=abc123"))
+    }
+
     private fun sshHost(
         id: String,
         alias: String,

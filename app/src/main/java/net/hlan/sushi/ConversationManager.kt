@@ -30,11 +30,21 @@ class ConversationManager(
      */
     private val infrastructureContext: String = "",
     /**
-     * How the manager reaches the model. Defaults to the configured Gemini client (on-device
-     * when [useNano], cloud otherwise); instrumented and unit tests pass a scripted responder so
-     * the troubleshooting chain can be tested without network access.
+     * How the manager reaches the model, when it is not one of the configured Gemini clients:
+     * instrumented and unit tests pass a scripted responder so the troubleshooting chain can be
+     * tested without network access. Null means the configured client — on-device when
+     * [useNano], cloud otherwise.
      */
-    private val llm: ConversationLlm = ConversationLlm { message, promptContext, history ->
+    llm: ConversationLlm? = null
+) {
+    /**
+     * Whether prompts go to the on-device model and so never leave the phone. True only when
+     * the manager itself routes to Nano: the cloud client, and any [llm] passed in — whose
+     * destination the manager cannot know — get the command history through [SecretRedactor].
+     */
+    private val promptStaysOnDevice = llm == null && useNano && geminiNanoClient != null
+
+    private val llm: ConversationLlm = llm ?: ConversationLlm { message, promptContext, history ->
         if (useNano && geminiNanoClient != null) {
             geminiNanoClient.generateConversationalResponse(message, promptContext, history)
         } else if (geminiClient != null) {
@@ -43,7 +53,7 @@ class ConversationManager(
             GeminiResult(false, "No Gemini client available")
         }
     }
-) {
+
     private val personaClient = PersonaClient(backend)
     private val conversationHistory = mutableListOf<ConversationTurn>()
     
@@ -607,8 +617,10 @@ $continuation
      * Recent commands on this host, rendered as a prompt section, or "" when history is
      * unavailable or empty.
      *
-     * Restricted to [CommandSource.CONVERSATION] entries: those already passed through the model
-     * once, so replaying them uploads nothing the model has not already seen.
+     * Restricted to [CommandSource.CONVERSATION] entries: those already passed through a model
+     * once. That does not make replaying them free — the earlier session may have run on the
+     * on-device model, and a `cat .env` the user asked for once should not ride along with every
+     * later question — so a cloud prompt gets them through [SecretRedactor].
      */
     private fun recentCommandsContext(): String {
         val store = commandHistoryStore ?: return ""
@@ -623,7 +635,8 @@ $continuation
         }
         return ConversationContextBuilder.recentCommandsSection(
             records = records,
-            hostLabel = hostLabel.orEmpty()
+            hostLabel = hostLabel.orEmpty(),
+            redactSecrets = !promptStaysOnDevice
         )
     }
 
