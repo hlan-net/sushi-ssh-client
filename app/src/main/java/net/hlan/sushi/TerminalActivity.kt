@@ -82,6 +82,16 @@ class TerminalActivity : AppCompatActivity() {
     private var lastPrintableChunk: String = ""
     private var lastPrintableChunkAtMs: Long = 0L
     private val inputWriter = TerminalInputWriter()
+
+    /** The host this terminal settled on the first time it had one to show or connect to. */
+    private var sessionHostId: String? = null
+
+    /**
+     * What the emulator answered a program while the connection was still being set up: the
+     * session's reader runs before [sshClient] is published, and a shell may query the terminal
+     * as it starts. Written first once the session is up. Guarded by itself.
+     */
+    private val earlyReplies = StringBuilder()
     private val connectionMonitorHandler = Handler(Looper.getMainLooper())
     private val connectionMonitorRunnable = Runnable {
         monitorConnection()
@@ -346,6 +356,10 @@ class TerminalActivity : AppCompatActivity() {
         }
     }
 
+    private fun takeEarlyReplies(): String = synchronized(earlyReplies) {
+        earlyReplies.toString().also { earlyReplies.setLength(0) }
+    }
+
     private fun canSendInput(): Boolean = sshClient?.isConnected() == true && !isConnecting
 
     private fun connectTerminal() {
@@ -361,6 +375,8 @@ class TerminalActivity : AppCompatActivity() {
         isConnecting = true
         isRetrying = false
         didLoseConnection = false
+        // Anything the emulator said after the last session ended belongs to no session.
+        takeEarlyReplies()
         updateUi()
         display.appendStatusLine(getString(R.string.terminal_connect_attempt_log))
 
@@ -416,7 +432,9 @@ class TerminalActivity : AppCompatActivity() {
                     pendingPlayName = null
                     // Queued here, before updateUi() lets the user type, so that nothing typed
                     // right after connecting can land ahead of or inside these.
+                    val replies = takeEarlyReplies()
                     inputWriter.enqueue {
+                        if (replies.isNotEmpty()) client.sendText(replies)
                         // The PTY starts at the server's default size; the emulator's grid was
                         // laid out before there was a session to tell.
                         emulatorDisplay?.let { client.resizePty(it.columns, it.rows, 0, 0) }
@@ -425,6 +443,7 @@ class TerminalActivity : AppCompatActivity() {
                     }
                 } else {
                     client.disconnect()
+                    takeEarlyReplies()
                     lastConnectFailure = result.reason
                     // Cancelling the server's sign-in dialog is the user's choice, not an error:
                     // the card (#191) shows no message for it.
@@ -443,8 +462,15 @@ class TerminalActivity : AppCompatActivity() {
 
     /** The host this terminal was opened for, or the active one when the caller named none. */
     private fun sessionConfig(): SshConnectionConfig? {
-        val hostId = intent?.getStringExtra(EXTRA_HOST_ID) ?: sshSettings.getActiveHostId()
-        return sshSettings.getConfigOrNull(hostId)
+        // Resolved once: the active host in Settings can change while this terminal is open,
+        // and a Reconnect must go back to the host the session was on, not to the new one.
+        val hostId = sessionHostId
+            ?: (intent?.getStringExtra(EXTRA_HOST_ID) ?: sshSettings.getActiveHostId())
+        val config = sshSettings.getConfigOrNull(hostId)
+        if (config != null) {
+            sessionHostId = hostId
+        }
+        return config
     }
 
     /** Runs on [inputWriter]'s thread: the Play is typed into the shell like any other input. */
@@ -622,7 +648,11 @@ class TerminalActivity : AppCompatActivity() {
 
     /** Queues [input] for the session behind everything typed before it; a failed write is shown. */
     private fun writeToShell(input: String) {
-        val client = sshClient ?: return
+        val client = sshClient
+        if (client == null) {
+            synchronized(earlyReplies) { earlyReplies.append(input) }
+            return
+        }
         inputWriter.enqueue {
             val result = client.sendText(input)
             if (!result.success) {
