@@ -74,7 +74,9 @@ class BoundedOutputBuffer(
 
     /**
      * A stream that decodes UTF-8 bytes into this buffer, for output that arrives as bytes.
-     * A character split between two writes is completed by the second one.
+     * A character split between two writes is completed by the second one. Close the stream
+     * once the output has ended: a character still incomplete then becomes U+FFFD, as it
+     * would when decoding the bytes in one go. Closing twice is harmless.
      */
     fun asUtf8OutputStream(): OutputStream = object : OutputStream() {
         private val decoder = Charsets.UTF_8.newDecoder()
@@ -95,7 +97,25 @@ class BoundedOutputBuffer(
             decoded.flip()
             append(decoded)
         }
+
+        @Synchronized
+        override fun close() {
+            if (pending.isEmpty()) return
+            val decoded = CharBuffer.allocate(pending.size)
+            decoder.decode(ByteBuffer.wrap(pending), decoded, true)
+            decoder.flush(decoded)
+            decoder.reset()
+            pending = ByteArray(0)
+            decoded.flip()
+            append(decoded)
+        }
     }
+
+    /** What [toString] and [truncated] say at one moment, for a buffer still being written. */
+    data class Snapshot(val text: String, val truncated: Boolean)
+
+    @Synchronized
+    fun snapshot(): Snapshot = Snapshot(toString(), truncated)
 
     /** The kept start and end, with a line between them saying how much was left out. */
     @Synchronized

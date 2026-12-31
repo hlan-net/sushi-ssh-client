@@ -660,7 +660,8 @@ class SshClient(
             ch.setCommand(command)
 
             val stderrBuffer = BoundedOutputBuffer()
-            ch.setErrStream(stderrBuffer.asUtf8OutputStream())
+            val stderrStream = stderrBuffer.asUtf8OutputStream()
+            ch.setErrStream(stderrStream)
 
             // inputStream must be obtained before connect()
             val stdout = ch.inputStream
@@ -711,8 +712,12 @@ class SshClient(
             }
 
             val exitStatus = ch.exitStatus
-            val stdoutStr = outputBuilder.toString().trim()
-            val stderrStr = stderrBuffer.toString().trim()
+            // Ends the stderr decoding: an incomplete last character becomes U+FFFD.
+            stderrStream.close()
+            val stdoutKept = outputBuilder.snapshot()
+            val stderrKept = stderrBuffer.snapshot()
+            val stdoutStr = stdoutKept.text.trim()
+            val stderrStr = stderrKept.text.trim()
 
             val fullOutput = when {
                 stdoutStr.isNotBlank() && stderrStr.isNotBlank() -> "$stdoutStr\n$stderrStr"
@@ -725,7 +730,7 @@ class SshClient(
                 exitStatus == 0,
                 exitStatus,
                 fullOutput,
-                truncated = outputBuilder.truncated || stderrBuffer.truncated
+                truncated = stdoutKept.truncated || stderrKept.truncated
             )
         }.getOrElse { error ->
             val message = error.message?.takeIf { it.isNotBlank() } ?: "Exec failed"

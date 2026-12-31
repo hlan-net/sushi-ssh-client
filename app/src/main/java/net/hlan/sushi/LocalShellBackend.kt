@@ -149,7 +149,7 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
             // prints without end costs a fixed amount of memory. It is also synchronized: the
             // reader thread keeps appending after process.waitFor() returns, and if
             // readerThread.join(500) times out while a read is still in flight, the calling
-            // thread's toString() below would otherwise race with it.
+            // thread's snapshot() below would otherwise race with it.
             val outputBuilder = BoundedOutputBuffer()
             val readerThread = Thread {
                 try {
@@ -175,12 +175,9 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
 
             readerThread.join(500)
             val exitCode = process.exitValue()
-            SshCommandResult(
-                exitCode == 0,
-                exitCode,
-                outputBuilder.toString().trim(),
-                truncated = outputBuilder.truncated
-            )
+            // One snapshot, so the text and the flag agree even if the reader is still going.
+            val kept = outputBuilder.snapshot()
+            SshCommandResult(exitCode == 0, exitCode, kept.text.trim(), truncated = kept.truncated)
         }.getOrElse { e ->
             SshCommandResult(false, null, e.message ?: "Exec failed", dispatched = dispatched)
         }

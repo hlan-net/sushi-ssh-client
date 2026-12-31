@@ -122,6 +122,33 @@ class BoundedOutputBufferTest {
     }
 
     @Test
+    fun utf8Stream_close_turnsAnIncompleteLastCharacterIntoReplacement() {
+        val buffer = BoundedOutputBuffer()
+        val out = buffer.asUtf8OutputStream()
+        out.write("ok".toByteArray(Charsets.UTF_8))
+        out.write(0xC3) // first byte of a two-byte character, never completed
+
+        assertEquals("ok", buffer.toString())
+        out.close()
+        out.close()
+
+        assertEquals("ok\uFFFD", buffer.toString())
+    }
+
+    @Test
+    fun snapshot_carriesTextAndFlagTogether() {
+        val buffer = BoundedOutputBuffer(headLimit = 2, tailLimit = 2)
+        buffer.append("abcd")
+        assertEquals(BoundedOutputBuffer.Snapshot("abcd", false), buffer.snapshot())
+
+        buffer.append("e")
+        assertEquals(
+            BoundedOutputBuffer.Snapshot("ab\n[… 1 characters omitted …]\nde", true),
+            buffer.snapshot()
+        )
+    }
+
+    @Test
     fun utf8Stream_isBoundedLikeAppend() {
         val buffer = BoundedOutputBuffer(headLimit = 4, tailLimit = 4)
         val out = buffer.asUtf8OutputStream()
