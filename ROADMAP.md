@@ -113,6 +113,13 @@ Taken as a set on 2026-09-21, after checking that none contradicts another or th
 
 ---
 
+## v0.12.0 — A real terminal, beside the old one
+
+- [x] **New terminal (beta), behind a setting.** ConnectBot's termlib (`org.connectbot:termlib`, Apache-2.0, libvterm underneath) drawn by its own Compose `Terminal`, mounted in `TerminalActivity` when *Settings → General → New terminal (beta)* is on. `TerminalActivity` talks to either terminal through `TerminalDisplay` (`net.hlan.sushi.terminal`); the emulator's screen has its own status bar and one key row ([Figma card](https://www.figma.com/design/heP71zbxhc6Mtgpghp0dDw/Sushi?node-id=165-2)), with `EmulatorTerminalViewModel` as its state holder. `TerminalView` and the line-buffer path are untouched and stay the default. `EmulatorTerminalTest` runs the emulator end to end on the local shell's PTY in the minified build.
+- [ ] **Decide the default.** After the beta has been used on a phone: make the new terminal the default, and then remove the line-buffer terminal's screen, or keep both. Known gaps to close first: the Gemini conversation and Plays read the session through `TerminalBuffer`'s mirror of the output, which does not resolve cursor movement; text selection, links and the bell are whatever termlib does out of the box and have not been fitted to the app.
+
+---
+
 ## Backlog — SSH client completeness
 
 Solid SSH client features that are not core to the conversational goal but round out the product.

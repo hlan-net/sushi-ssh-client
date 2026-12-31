@@ -31,7 +31,6 @@ class EmulatorTerminalDisplay(
     // line buffer the legacy terminal logs from. Guarded by [mirror] itself: output arrives on
     // the session's reader thread, status lines on the main thread.
     private val mirror = TerminalBuffer()
-    private var atLineStart = true
 
     // Guarded by [mirror] too. The emulator's native state is freed by close(), while the
     // session's reader thread may still be delivering output.
@@ -47,6 +46,7 @@ class EmulatorTerminalDisplay(
         defaultBackground = Color(palette.background),
         onKeyboardInput = { bytes -> onInput(String(bytes, Charsets.UTF_8)) },
         onResize = { dimensions -> onResize(dimensions.columns, dimensions.rows) },
+        maxScrollbackLines = SCROLLBACK_LINES,
     ).also { it.applyColorScheme(palette.ansi, palette.foreground, palette.background) }
 
     val columns: Int get() = emulator.dimensions.columns
@@ -57,20 +57,18 @@ class EmulatorTerminalDisplay(
         synchronized(mirror) {
             if (closed) return
             mirror.append(chunk)
-            atLineStart = chunk.endsWith("\n")
             emulator.writeInput(chunk.toByteArray(Charsets.UTF_8))
         }
     }
 
+    /**
+     * The app's own remarks go to the session log only. On this screen the status bar says what
+     * state the session is in, and the grid belongs to the program running in it: a line
+     * written into it would land in the middle of whatever that program has drawn.
+     */
     override fun appendStatusLine(line: String) {
         synchronized(mirror) {
-            if (closed) return
-            mirror.appendLine(line)
-            // A terminal needs the carriage return as well: a bare line feed moves down a row
-            // and stays in the column it was in.
-            val lead = if (atLineStart) "" else "\r\n"
-            atLineStart = true
-            emulator.writeInput("$lead$line\r\n".toByteArray(Charsets.UTF_8))
+            if (!closed) mirror.appendLine(line)
         }
     }
 
@@ -85,9 +83,10 @@ class EmulatorTerminalDisplay(
         runCatching { focusRequester.requestFocus() }
     }
 
-    fun pressKey(key: TerminalKey) {
+    /** Presses [key], with Ctrl held when [ctrl] is set. */
+    fun pressKey(key: TerminalKey, ctrl: Boolean = false) {
         synchronized(mirror) {
-            if (!closed) emulator.dispatchKey(NO_MODIFIERS, key.emulatorKey)
+            if (!closed) emulator.dispatchKey(if (ctrl) MODIFIER_CTRL else NO_MODIFIERS, key.emulatorKey)
         }
     }
 
@@ -109,5 +108,11 @@ class EmulatorTerminalDisplay(
 
     private companion object {
         const val NO_MODIFIERS = 0
+
+        // libvterm's modifier bit for Ctrl, as dispatchKey takes it.
+        const val MODIFIER_CTRL = 4
+
+        // How far back a drag can scroll. The library's own default is 1000 lines.
+        const val SCROLLBACK_LINES = 10_000
     }
 }

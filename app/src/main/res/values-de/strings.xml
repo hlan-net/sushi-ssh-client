@@ -581,4 +581,19 @@
     <string name="feedback_default_title">Feedback aus der App</string>
     <string name="feedback_sent">Feedback gesendet: %1$s</string>
     <string name="feedback_send_failed">Senden des Feedbacks fehlgeschlagen</string>
+    <!-- New terminal (emulator): status bar, key row and its setting -->
+    <string name="terminal_bar_status_connected">Verbunden</string>
+    <string name="terminal_bar_status_connecting">Verbindung wird hergestellt…</string>
+    <string name="terminal_bar_status_retrying">Neuer Versuch…</string>
+    <string name="terminal_bar_status_disconnected">Getrennt</string>
+    <string name="terminal_bar_status_lost">Verbindung verloren</string>
+    <string name="terminal_bar_end">Beenden</string>
+    <string name="terminal_bar_connect">Verbinden</string>
+    <string name="terminal_key_left_desc">Pfeil nach links</string>
+    <string name="terminal_key_right_desc">Pfeil nach rechts</string>
+    <string name="terminal_key_up_desc">Pfeil nach oben</string>
+    <string name="terminal_key_down_desc">Pfeil nach unten</string>
+    <string name="terminal_key_more_desc">Weitere Tasten</string>
+    <string name="settings_new_terminal_title">Neues Terminal (Beta)</string>
+    <string name="settings_new_terminal_subtitle">Stellt Vollbildprogramme wie vim, tmux und Agenten-CLIs dar.</string>
 </resources>

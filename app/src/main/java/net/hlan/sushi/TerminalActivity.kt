@@ -12,12 +12,21 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -27,10 +36,16 @@ import net.hlan.sushi.conversation.SushiComposeTheme
 import net.hlan.sushi.databinding.ActivityTerminalBinding
 import net.hlan.sushi.terminal.EmulatorTerminalDisplay
 import net.hlan.sushi.terminal.EmulatorTerminalScreen
+import net.hlan.sushi.terminal.EmulatorTerminalViewModel
 import net.hlan.sushi.terminal.LegacyTerminalDisplay
+import net.hlan.sushi.terminal.StickyCtrlModifiers
+import net.hlan.sushi.terminal.TerminalConnectionStatus
 import net.hlan.sushi.terminal.TerminalDisplay
 import net.hlan.sushi.terminal.TerminalKey
+import net.hlan.sushi.terminal.TerminalKeyRowActions
 import net.hlan.sushi.terminal.TerminalPalette
+import net.hlan.sushi.terminal.TerminalPreferences
+import net.hlan.sushi.terminal.TerminalStatusBar
 
 class TerminalActivity : AppCompatActivity() {
     private lateinit var binding: ActivityTerminalBinding
@@ -50,6 +65,11 @@ class TerminalActivity : AppCompatActivity() {
 
     /** Set when this terminal runs on the emulator; null on the line-buffer view. */
     private var emulatorDisplay: EmulatorTerminalDisplay? = null
+
+    /** Status bar and key row of the emulator's screen; unused on the line-buffer view. */
+    private val emulatorViewModel by lazy {
+        ViewModelProvider(this)[EmulatorTerminalViewModel::class.java]
+    }
 
     @Volatile
     private var sshClient: TerminalBackend? = null
@@ -92,18 +112,16 @@ class TerminalActivity : AppCompatActivity() {
             }
         }
 
-        display = if (intent?.getBooleanExtra(EXTRA_EMULATOR, false) == true) {
+        // The setting decides; the extra lets a test pick either terminal whatever the setting.
+        val useEmulator = intent?.getBooleanExtra(EXTRA_EMULATOR, TerminalPreferences(this).newTerminalEnabled) == true
+        display = if (useEmulator) {
             setUpEmulator()
         } else {
             LegacyTerminalDisplay(binding.terminalOutputText)
         }
 
         binding.terminalConnectButton.setOnClickListener {
-            if (sshClient?.isConnected() == true) {
-                disconnectTerminal()
-            } else {
-                connectTerminal()
-            }
+            toggleConnection()
         }
 
         binding.terminalEnterButton.setOnClickListener {
@@ -122,10 +140,10 @@ class TerminalActivity : AppCompatActivity() {
             pressKey(TerminalKey.DOWN)
         }
         binding.terminalCtrlCButton.setOnClickListener {
-            sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlC() } }
+            sendInterrupt()
         }
         binding.terminalCtrlDButton.setOnClickListener {
-            sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlD() } }
+            sendEndOfInput()
         }
 
         binding.terminalPasteButton.setOnClickListener {
@@ -179,9 +197,26 @@ class TerminalActivity : AppCompatActivity() {
         emulatorDisplay = null
     }
 
+    private fun toggleConnection() {
+        if (sshClient?.isConnected() == true) {
+            disconnectTerminal()
+        } else {
+            connectTerminal()
+        }
+    }
+
+    private fun sendInterrupt() {
+        sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlC() } }
+    }
+
+    private fun sendEndOfInput() {
+        sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlD() } }
+    }
+
     /**
-     * Puts the terminal emulator where the line-buffer view is. The rest of the screen — status,
-     * connect button, error banner, key row — is shared, and talks to either through [display].
+     * Swaps the line-buffer terminal's screen for the emulator's: a status bar in place of the
+     * status text and connect button, the grid, and one key row in place of three. Only the
+     * error banner is shared. The session code talks to either terminal through [display].
      */
     private fun setUpEmulator(): TerminalDisplay {
         val emulator = EmulatorTerminalDisplay(
@@ -195,20 +230,109 @@ class TerminalActivity : AppCompatActivity() {
             },
         )
         emulatorDisplay = emulator
+        val viewModel = emulatorViewModel
+        val modifiers = StickyCtrlModifiers(
+            isCtrlArmed = { viewModel.state.value.ctrlArmed },
+            onConsumed = viewModel::onModifiersConsumed
+        )
+        val keyActions = TerminalKeyRowActions(
+            onKey = ::pressKey,
+            onCtrl = viewModel::onCtrlTapped,
+            onInterrupt = {
+                viewModel.onModifiersConsumed()
+                sendInterrupt()
+            },
+            onMenu = viewModel::onMenuRequested,
+            onMenuDismiss = viewModel::onMenuDismissed,
+            onPaste = {
+                viewModel.onMenuDismissed()
+                pasteFromClipboard()
+            },
+            onPhrases = {
+                viewModel.onMenuDismissed()
+                showPhrasePicker()
+            },
+            onEndOfInput = {
+                viewModel.onMenuDismissed()
+                sendEndOfInput()
+            }
+        )
         // The setting's own `sp` is a Float; the second one makes it a Compose TextUnit.
         val fontSize = appThemeSettings.getTerminalFontSize().sp.sp
-        binding.terminalOutputText.visibility = View.GONE
-        binding.terminalEmulatorView.visibility = View.VISIBLE
+
+        showEmulatorLayout()
+        binding.terminalEmulatorBar.setContent {
+            SushiComposeTheme {
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                TerminalStatusBar(state = state, onAction = ::toggleConnection)
+            }
+        }
         binding.terminalEmulatorView.setContent {
             SushiComposeTheme {
+                val state by viewModel.state.collectAsStateWithLifecycle()
                 EmulatorTerminalScreen(
+                    state = state,
                     display = emulator,
                     fontSize = fontSize,
-                    onPasteRequest = ::pasteFromClipboard,
+                    modifiers = modifiers,
+                    keyActions = keyActions,
+                    onPasteRequest = ::pasteFromClipboard
                 )
             }
         }
         return emulator
+    }
+
+    /** Hides what the emulator's screen replaces and gives the grid the full width of the screen. */
+    private fun showEmulatorLayout() {
+        listOf(
+            binding.terminalStatusText,
+            binding.terminalConnectButton,
+            binding.terminalOutputText,
+            binding.terminalArrowKeyRow,
+            binding.terminalEditKeyRow,
+            binding.terminalActionKeyRow
+        ).forEach { it.visibility = View.GONE }
+        binding.terminalEmulatorBar.visibility = View.VISIBLE
+        binding.terminalEmulatorView.visibility = View.VISIBLE
+
+        // The root's padding framed the old screen's panel; here it would only cost columns.
+        val edge = binding.root.paddingLeft
+        binding.root.setPadding(0, 0, 0, 0)
+        binding.terminalErrorBanner.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            leftMargin = edge
+            rightMargin = edge
+            topMargin = 0
+        }
+        keepKeyRowAboveKeyboard()
+    }
+
+    /**
+     * Keeps the key row on top of the soft keyboard. Whether the system already makes room for
+     * the keyboard depends on the Android version, so this pads by exactly the part of the
+     * screen the keyboard still covers: nothing where the system has resized the content.
+     */
+    private fun keepKeyRowAboveKeyboard() {
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        val root = binding.root
+        val position = IntArray(2)
+        val apply = Runnable {
+            val insets = ViewCompat.getRootWindowInsets(root)
+            if (insets != null) {
+                val keyboardHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                root.getLocationInWindow(position)
+                val keyboardTop = root.rootView.height - keyboardHeight
+                // The root's own bottom edge does not move with its padding, so this settles.
+                val covered = (position[1] + root.height - keyboardTop).coerceAtLeast(0)
+                if (covered != root.paddingBottom) {
+                    root.updatePadding(bottom = covered)
+                }
+            }
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            view.post(apply)
+            insets
+        }
     }
 
     /** A key of the on-screen row: encoded by the emulator when there is one, fixed bytes otherwise. */
@@ -217,7 +341,8 @@ class TerminalActivity : AppCompatActivity() {
         if (emulator == null) {
             sendRaw(key.legacySequence)
         } else if (canSendInput()) {
-            emulator.pressKey(key)
+            emulator.pressKey(key, ctrl = emulatorViewModel.state.value.ctrlArmed)
+            emulatorViewModel.onModifiersConsumed()
         }
     }
 
@@ -561,6 +686,17 @@ class TerminalActivity : AppCompatActivity() {
             else -> getString(R.string.action_start_session)
         }
         binding.terminalConnectButton.isEnabled = !isConnecting
+
+        if (emulatorDisplay != null) {
+            val status = when {
+                isRetrying -> TerminalConnectionStatus.RETRYING
+                isConnecting -> TerminalConnectionStatus.CONNECTING
+                connected -> TerminalConnectionStatus.CONNECTED
+                didLoseConnection -> TerminalConnectionStatus.LOST
+                else -> TerminalConnectionStatus.DISCONNECTED
+            }
+            emulatorViewModel.onConnectionChanged(status, hostLabel)
+        }
 
         val canInput = connected && !isConnecting
         display.setInputEnabled(canInput)

@@ -1,7 +1,8 @@
 package net.hlan.sushi.terminal
 
 import android.content.Intent
-import android.widget.TextView
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,6 +12,7 @@ import net.hlan.sushi.R
 import net.hlan.sushi.RuntimePermissions
 import net.hlan.sushi.SshSettings
 import net.hlan.sushi.TerminalActivity
+import net.hlan.sushi.TerminalSessionHolder
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -88,15 +90,51 @@ class EmulatorTerminalTest {
         assertTrue("PTY still at the 24x80 default", rows != 24 || columns != 80)
     }
 
-    /** The key row's Enter goes through the emulator's key encoder and still submits a line. */
+    /**
+     * A key of the row goes through the emulator's key encoder and reaches the program: the
+     * shell reads three bytes with the terminal in raw mode, and Up is `ESC [ A`, or `ESC O A`
+     * when the program has asked for application cursor keys.
+     */
     @Test
-    fun keyRowEnter_submitsTheTypedLine() {
+    fun keyRowArrow_reachesTheProgramAsItsEscapeSequence() {
         launchOnLocalShell()
 
-        type("printf ok > '${answerFile.path}'")
-        scenario!!.onActivity { it.findViewById<android.view.View>(R.id.terminal_enter_button).performClick() }
+        val script = File(context.cacheDir, "emulator-terminal-test.sh")
+        script.writeText(
+            """
+            stty -icanon -echo min 1 time 0
+            IFS= read -r -N 3 key
+            stty icanon echo
+            printf '%s' "${'$'}key" | od -An -tx1 > '${answerFile.path}'
+            """.trimIndent() + "\n"
+        )
+        type("sh '${script.path}'\r")
+        Thread.sleep(SETTLE_MS)
 
-        assertEquals("ok", awaitAnswer())
+        click(context.getString(R.string.terminal_key_up_desc))
+
+        val bytes = awaitAnswer().trim().split(Regex("\\s+"))
+        assertTrue("got $bytes", bytes == listOf("1b", "5b", "41") || bytes == listOf("1b", "4f", "41"))
+    }
+
+    /** The new screen replaces the old status text, connect button and key rows; it does not add to them. */
+    @Test
+    fun newScreen_showsItsBarAndHidesTheOldControls() {
+        launchOnLocalShell()
+
+        waitFor("The status bar does not offer End") {
+            findOnScreen(context.getString(R.string.terminal_bar_end)) != null
+        }
+        scenario!!.onActivity { activity ->
+            listOf(
+                R.id.terminal_status_text,
+                R.id.terminal_connect_button,
+                R.id.terminal_output_text,
+                R.id.terminal_enter_button
+            ).forEach { id ->
+                assertTrue("view $id is still shown", !activity.findViewById<View>(id).isShown)
+            }
+        }
     }
 
     private fun launchOnLocalShell() {
@@ -110,26 +148,37 @@ class EmulatorTerminalTest {
             .putExtra("extra_host_id", localHost.id)
             .putExtra("extra_terminal_emulator", true)
         scenario = ActivityScenario.launch(intent)
-        waitFor("Local shell did not connect") {
-            var connected = false
-            scenario!!.onActivity { activity ->
-                val status = activity.findViewById<TextView>(R.id.terminal_status_text).text.toString()
-                connected = status == activity.getString(R.string.terminal_status_connected)
-            }
-            connected
-        }
+        waitFor("Local shell did not connect") { TerminalSessionHolder.isConnected() }
         // The grid is laid out, and the PTY told its size, shortly after the connect.
         Thread.sleep(SETTLE_MS)
     }
 
-    /** Types into the session the way the soft keyboard's text reaches it. */
+    /** Types into the session through the same ordered queue the keyboard's text goes through. */
     private fun type(input: String) {
-        scenario!!.onActivity { activity ->
-            val sendRaw = TerminalActivity::class.java.getDeclaredMethod("sendRaw", String::class.java)
-            sendRaw.isAccessible = true
-            sendRaw.invoke(activity, input)
-        }
+        val backend = TerminalSessionHolder.getActiveBackend() ?: throw AssertionError("No session to type into")
+        assertTrue("The session refused: $input", backend.sendText(input).success)
     }
+
+    /**
+     * Clicks what a screen reader would find under [label]. The emulator redraws on a frame loop
+     * of its own, which a Compose test rule would wait on for ever, so the screen is driven the
+     * way an accessibility service drives it.
+     */
+    private fun click(label: String) {
+        waitFor("Nothing on screen is labelled \"$label\"") { findOnScreen(label) != null }
+        val node = findOnScreen(label) ?: throw AssertionError("\"$label\" went away")
+        var target: AccessibilityNodeInfo? = node
+        while (target != null && !target.isClickable) target = target.parent
+        assertTrue(
+            "\"$label\" is not clickable",
+            target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        )
+    }
+
+    private fun findOnScreen(label: String): AccessibilityNodeInfo? =
+        InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+            ?.findAccessibilityNodeInfosByText(label)
+            ?.firstOrNull { it.text?.toString() == label || it.contentDescription?.toString() == label }
 
     private fun awaitAnswer(): String {
         waitFor("The shell wrote no answer to ${answerFile.name}") {
