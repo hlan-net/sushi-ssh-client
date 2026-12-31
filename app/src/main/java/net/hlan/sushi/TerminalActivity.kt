@@ -45,6 +45,7 @@ class TerminalActivity : AppCompatActivity() {
     private var lastRawInputAtMs: Long = 0L
     private var lastPrintableChunk: String = ""
     private var lastPrintableChunkAtMs: Long = 0L
+    private val inputWriter = TerminalInputWriter()
     private val connectionMonitorHandler = Handler(Looper.getMainLooper())
     private val connectionMonitorRunnable = Runnable {
         monitorConnection()
@@ -99,10 +100,10 @@ class TerminalActivity : AppCompatActivity() {
             sendRaw(TerminalView.CURSOR_DOWN)
         }
         binding.terminalCtrlCButton.setOnClickListener {
-            sshClient?.sendCtrlC()
+            sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlC() } }
         }
         binding.terminalCtrlDButton.setOnClickListener {
-            sshClient?.sendCtrlD()
+            sshClient?.let { client -> inputWriter.enqueue { client.sendCtrlD() } }
         }
 
         binding.terminalPasteButton.setOnClickListener {
@@ -151,6 +152,7 @@ class TerminalActivity : AppCompatActivity() {
         super.onDestroy()
         connectionMonitorHandler.removeCallbacks(connectionMonitorRunnable)
         disconnectTerminal()
+        inputWriter.close()
     }
 
     private fun connectTerminal() {
@@ -207,13 +209,21 @@ class TerminalActivity : AppCompatActivity() {
                     binding.terminalOutputText.appendLogLine(getString(R.string.session_connected_to, config.displayTarget()))
                     binding.terminalOutputText.requestFocus()
 
-                    // Notify MainActivity that a terminal session is active
-                    TerminalSessionHolder.setActiveConnection(client, config)
+                    // Notify MainActivity that a terminal session is active. What it gets types
+                    // through this terminal's queue, so a Play started from the Plays tab cannot
+                    // land inside input still on its way from here.
+                    TerminalSessionHolder.setActiveConnection(
+                        QueuedTerminalBackend(client, inputWriter),
+                        config,
+                        client as? SshClient
+                    )
                     // Every successful connect passes through here, which is what makes the
                     // startup command run again after a reconnect.
                     val playName = pendingPlayName
                     pendingPlayName = null
-                    lifecycleScope.launch(Dispatchers.IO) {
+                    // Queued here, before updateUi() lets the user type, so that nothing typed
+                    // right after connecting can land ahead of or inside these.
+                    inputWriter.enqueue {
                         client.sendStartupCommand(config)
                         playName?.let { runPlay(it, client) }
                     }
@@ -241,11 +251,12 @@ class TerminalActivity : AppCompatActivity() {
         return sshSettings.getConfigOrNull(hostId)
     }
 
-    private suspend fun runPlay(name: String, client: TerminalBackend) {
+    /** Runs on [inputWriter]'s thread: the Play is typed into the shell like any other input. */
+    private fun runPlay(name: String, client: TerminalBackend) {
         val play = PlayDatabaseHelper.getInstance(this).getPlayByName(name)?.takeIf { it.interactive } ?: return
         val result = PlayRunner.execute(play = play, backend = client, values = emptyMap(), onLine = {})
         if (!result.success) {
-            withContext(Dispatchers.Main) {
+            runOnUiThread {
                 Toast.makeText(this@TerminalActivity, result.message, Toast.LENGTH_SHORT).show()
             }
         }
@@ -403,14 +414,14 @@ class TerminalActivity : AppCompatActivity() {
         lastRawInput = input
         lastRawInputAtMs = now
 
-        Thread {
+        inputWriter.enqueue {
             val result = client.sendText(input)
             if (!result.success) {
                 runOnUiThread {
                     Toast.makeText(this@TerminalActivity, result.message, Toast.LENGTH_SHORT).show()
                 }
             }
-        }.start()
+        }
     }
 
     private fun shouldDropDuplicatePrintableChunk(input: String, now: Long): Boolean {

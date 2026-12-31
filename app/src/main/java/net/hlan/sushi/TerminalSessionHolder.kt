@@ -29,8 +29,16 @@ object TerminalSessionHolder {
     @Volatile
     private var expectedDisconnectHostId: String? = null
 
-    fun setActiveConnection(backend: TerminalBackend, config: SshConnectionConfig) {
-        activeSession = ActiveSession(backend, backend as? SshClient, config)
+    /**
+     * [sshClient] is given when [backend] is a wrapper around the client, such as
+     * [QueuedTerminalBackend], and so cannot be recognised as one itself.
+     */
+    fun setActiveConnection(
+        backend: TerminalBackend,
+        config: SshConnectionConfig,
+        sshClient: SshClient? = backend as? SshClient,
+    ) {
+        activeSession = ActiveSession(backend, sshClient, config)
         notifyConnected()
     }
 
