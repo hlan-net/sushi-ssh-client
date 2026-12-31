@@ -59,7 +59,12 @@ class SecretRedactorTest {
             "FOO=1 env",
             "ssh -i ~/.ssh/id_ed25519 backup uptime",
             "/usr/local/bin/aws configure list",
-            "/usr/bin/docker inspect web"
+            "/usr/bin/docker inspect web",
+            "docker --context prod inspect web",
+            "aws --profile prod configure list",
+            "sh -c 'set'",
+            "bash -c 'export -p'",
+            "sudo bash -lc \"declare -x\""
         )
 
         commands.forEach { command ->
@@ -80,6 +85,8 @@ class SecretRedactorTest {
             "systemctl status nginx",
             "journalctl -u nginx --since today",
             "docker ps",
+            "docker --context prod ps",
+            "sh -c 'set -e; ./build.sh'",
             "kubectl get pods",
             "set -e",
             "set -euo pipefail && ./build.sh",
@@ -147,6 +154,8 @@ class SecretRedactorTest {
         )
         assertEquals("Bearer [redacted]", SecretRedactor.redact("Bearer abcdefghijklmnopqrst"))
         assertEquals("mysql -u root -p[redacted] shop", SecretRedactor.redact("mysql -u root -phunter2 shop"))
+        assertEquals("sshpass -p[redacted] ssh pi@host", SecretRedactor.redact("sshpass -phunter2 ssh pi@host"))
+        assertEquals("sshpass -p[redacted] ssh pi@host", SecretRedactor.redact("sshpass -p'hunter2' ssh pi@host"))
         assertEquals("sshpass -p [redacted] ssh pi@host", SecretRedactor.redact("sshpass -p hunter2 ssh pi@host"))
         assertEquals("curl -u admin:[redacted] https://x.test", SecretRedactor.redact("curl -u admin:hunter2 https://x.test"))
         assertEquals("deploy --token [redacted] --env prod", SecretRedactor.redact("deploy --token abc123 --env prod"))

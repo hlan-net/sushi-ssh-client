@@ -30,11 +30,21 @@ class ConversationManager(
      */
     private val infrastructureContext: String = "",
     /**
-     * How the manager reaches the model. Defaults to the configured Gemini client (on-device
-     * when [useNano], cloud otherwise); instrumented and unit tests pass a scripted responder so
-     * the troubleshooting chain can be tested without network access.
+     * How the manager reaches the model, when it is not one of the configured Gemini clients:
+     * instrumented and unit tests pass a scripted responder so the troubleshooting chain can be
+     * tested without network access. Null means the configured client — on-device when
+     * [useNano], cloud otherwise.
      */
-    private val llm: ConversationLlm = ConversationLlm { message, promptContext, history ->
+    llm: ConversationLlm? = null
+) {
+    /**
+     * Whether prompts go to the on-device model and so never leave the phone. True only when
+     * the manager itself routes to Nano: the cloud client, and any [llm] passed in — whose
+     * destination the manager cannot know — get the command history through [SecretRedactor].
+     */
+    private val promptStaysOnDevice = llm == null && useNano && geminiNanoClient != null
+
+    private val llm: ConversationLlm = llm ?: ConversationLlm { message, promptContext, history ->
         if (useNano && geminiNanoClient != null) {
             geminiNanoClient.generateConversationalResponse(message, promptContext, history)
         } else if (geminiClient != null) {
@@ -43,13 +53,6 @@ class ConversationManager(
             GeminiResult(false, "No Gemini client available")
         }
     }
-) {
-    /**
-     * Whether prompts go to the on-device model and so never leave the phone. Anything else —
-     * the cloud client, or an [llm] passed in — gets the command history through
-     * [SecretRedactor].
-     */
-    private val promptStaysOnDevice = useNano && geminiNanoClient != null
 
     private val personaClient = PersonaClient(backend)
     private val conversationHistory = mutableListOf<ConversationTurn>()

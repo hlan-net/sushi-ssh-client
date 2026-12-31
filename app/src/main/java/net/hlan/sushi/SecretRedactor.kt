@@ -40,14 +40,28 @@ object SecretRedactor {
             segment.split(WORD_SEPARATOR).filter { it.isNotEmpty() }
         }
         return segments.any { words ->
-            dumpsShellVariables(words) ||
-                words.any { isSecretWord(it.lowercase()) } ||
-                words.zipWithNext().any { (first, second) ->
-                    // By basename, so `/usr/bin/aws configure` is the same command as `aws configure`.
-                    (first.lowercase().substringAfterLast('/') to second.lowercase()) in SECRET_SUBCOMMANDS
-                }
+            val lowered = words.map { it.lowercase() }
+            dumpsShellVariables(lowered) ||
+                // `sh -c 'export -p'`, `bash -lc set`: what follows `-c` is a command of its own.
+                lowered.indices.any { index ->
+                    SHELL_COMMAND_FLAG.matches(lowered[index]) && dumpsShellVariables(lowered.drop(index + 1))
+                } ||
+                lowered.any { isSecretWord(it) } ||
+                runsSecretSubcommand(lowered)
         }
     }
+
+    /**
+     * Whether a program in [words] is followed, anywhere later in the same command, by one of
+     * its secret-bearing subcommands — later rather than next, so global options in between
+     * (`docker --context prod inspect web`) do not hide it. The program is compared by
+     * basename, so `/usr/bin/aws configure` is `aws configure`.
+     */
+    private fun runsSecretSubcommand(words: List<String>): Boolean =
+        words.withIndex().any { (index, word) ->
+            val subcommands = SECRET_SUBCOMMANDS[word.substringAfterLast('/')] ?: return@any false
+            words.drop(index + 1).any { it in subcommands }
+        }
 
     /**
      * Replace the secrets in [text] that have a recognisable shape with [REDACTED], keeping the
@@ -66,14 +80,14 @@ object SecretRedactor {
     /**
      * `set`, `export`, `declare` and `typeset` print every shell variable when given no name to
      * assign — bare, or with only option flags (`export -p`, `declare -x`). Unlike the other
-     * rules this one needs the word in command position: `set -e` before a script and
+     * rules this one needs the word in command position ([words] are lowercased): `set -e` before a script and
      * `export PATH=…` are everywhere and print nothing.
      */
     private fun dumpsShellVariables(words: List<String>): Boolean {
         val commandWords = words.dropWhile { word ->
-            word.lowercase() in COMMAND_PREFIXES || word.startsWith("-") || ASSIGNMENT.matches(word)
+            word in COMMAND_PREFIXES || word.startsWith("-") || ASSIGNMENT.matches(word)
         }
-        val program = commandWords.firstOrNull()?.lowercase() ?: return false
+        val program = commandWords.firstOrNull() ?: return false
         val arguments = commandWords.drop(1)
         return when (program) {
             "set" -> arguments.isEmpty()
@@ -104,6 +118,8 @@ object SecretRedactor {
     /** Quotes and redirections separate words too, so `"cat .env"` and `<.env` are seen. */
     private val WORD_SEPARATOR = Regex("""[\s"'<>{}$]+""")
 
+    private val SHELL_COMMAND_FLAG = Regex("""-[a-z]*c""")
+
     private val ASSIGNMENT = Regex("""[A-Za-z_][A-Za-z0-9_]*=.*""")
 
     /** Words that may stand before the program without being it. */
@@ -114,21 +130,18 @@ object SecretRedactor {
         "env", "printenv", "vault", "pass", "gopass", "secret-tool", "keyctl"
     )
 
-    /** `first second` pairs whose output carries credentials. */
-    private val SECRET_SUBCOMMANDS = setOf(
-        "aws" to "configure",
-        "docker" to "inspect",
-        "podman" to "inspect",
-        "compose" to "config",
-        "docker-compose" to "config",
-        "gcloud" to "auth",
-        "gh" to "auth",
-        "git" to "credential",
-        "systemctl" to "show",
-        "op" to "read",
-        "op" to "item",
-        "bw" to "get",
-        "bw" to "list"
+    /** Program to the subcommands of it whose output carries credentials. */
+    private val SECRET_SUBCOMMANDS = mapOf(
+        "aws" to setOf("configure"),
+        "docker" to setOf("inspect", "config"),
+        "podman" to setOf("inspect"),
+        "docker-compose" to setOf("config"),
+        "gcloud" to setOf("auth"),
+        "gh" to setOf("auth"),
+        "git" to setOf("credential"),
+        "systemctl" to setOf("show"),
+        "op" to setOf("read", "item"),
+        "bw" to setOf("get", "list")
     )
 
     private val SECRET_FILE_NAMES = setOf(
