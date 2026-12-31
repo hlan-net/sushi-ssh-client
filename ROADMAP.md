@@ -132,6 +132,7 @@ Solid SSH client features that are not core to the conversational goal but round
 | Sensor capture to remote file (B-12, B-13, B-14) | P1–P2 | |
 | ~~Pin default host (B-8)~~ | — | Moved to v0.9.x, as the prerequisite of the Quick Settings tile and App Shortcuts |
 | [Remote agent launcher (B-18)](docs/features/remote-agent-launcher.md) | P1 | Start `claude rc` (or another agent CLI) on the target in a discovered project directory, in `tmux` where available, with the pairing link surfaced as an *Open in Claude* action. Two general Play improvements underneath — interactive Plays and target-discovered parameter choices. Independent of the rewrite plan. [Figma proposal](https://www.figma.com/design/heP71zbxhc6Mtgpghp0dDw/Sushi?node-id=102-2). |
+| [Assistant tools (B-19)](docs/features/assistant-tools.md) | P1 | Offer the saved hosts and command execution to an assistant app (Gemini through Android AppFunctions first) as a small set of tools, with `CommandSafety` approval in Sushi and `SecretRedactor` on the output, so that Sushi's own UI can concentrate on the terminal. Step 1, the transport-independent tool layer `RemoteTools`, is merged; the AppFunctions adapter and its settings start from a Figma proposal. |
 
 ---
 
