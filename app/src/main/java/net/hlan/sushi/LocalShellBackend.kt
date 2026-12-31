@@ -145,21 +145,15 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
                 .start()
             dispatched = true
 
-            // StringBuffer (not StringBuilder) because the reader thread keeps appending after
-            // process.waitFor() returns; if readerThread.join(500) times out while a read is
-            // still in flight, the calling thread's toString() below would otherwise race with it.
-            val outputBuilder = StringBuffer()
+            // BoundedOutputBuffer keeps the start and the end of the output, so a command that
+            // prints without end costs a fixed amount of memory. It is also synchronized: the
+            // reader thread keeps appending after process.waitFor() returns, and if
+            // readerThread.join(500) times out while a read is still in flight, the calling
+            // thread's toString() below would otherwise race with it.
+            val outputBuilder = BoundedOutputBuffer()
             val readerThread = Thread {
                 try {
-                    val reader = process.inputStream.bufferedReader()
-                    val buf = CharArray(4096)
-                    while (true) {
-                        val n = reader.read(buf)
-                        if (n < 0) break
-                        val chunk = String(buf, 0, n)
-                        outputBuilder.append(chunk)
-                        onChunk?.invoke(chunk)
-                    }
+                    outputBuilder.readFrom(process.inputStream.bufferedReader(), onChunk)
                 } catch (_: Exception) { }
             }.apply {
                 isDaemon = true
@@ -181,7 +175,12 @@ class LocalShellBackend(private val context: Context) : TerminalBackend {
 
             readerThread.join(500)
             val exitCode = process.exitValue()
-            SshCommandResult(exitCode == 0, exitCode, outputBuilder.toString().trim())
+            SshCommandResult(
+                exitCode == 0,
+                exitCode,
+                outputBuilder.toString().trim(),
+                truncated = outputBuilder.truncated
+            )
         }.getOrElse { e ->
             SshCommandResult(false, null, e.message ?: "Exec failed", dispatched = dispatched)
         }

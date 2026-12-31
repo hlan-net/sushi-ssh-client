@@ -25,7 +25,10 @@ interface TerminalBackend {
      * @param onChunk Optional callback invoked with output as it arrives, before the command
      * finishes. Lets callers (e.g. the Gemini dialog) show progress on long-running commands
      * instead of waiting for the final [SshCommandResult].
-     * @return [SshCommandResult] with success=true when exit code is 0.
+     * [onChunk] receives all of the output, however much there is.
+     * @return [SshCommandResult] with success=true when exit code is 0. Its message holds at
+     * most the start and the end of the output that [BoundedOutputBuffer] keeps; when the middle
+     * was left out, a line in its place says how much and [SshCommandResult.truncated] is set.
      */
     fun execCommand(
         command: String,
