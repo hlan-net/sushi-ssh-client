@@ -1,5 +1,6 @@
 package net.hlan.sushi.terminal
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
@@ -178,12 +179,18 @@ class EmulatorTerminalTest {
     private fun findOnScreen(label: String): AccessibilityNodeInfo? =
         screenNodes().firstOrNull { it.text?.toString() == label || it.contentDescription?.toString() == label }
 
-    /** Every node of the active window, walked by hand: a search by text skips virtual nodes. */
+    /**
+     * Every node of every window, not only the active one: on an image with 16 KB pages the
+     * system puts an "Android App Compatibility" dialog over a debuggable app, and that dialog
+     * is then the active window.
+     */
     private fun screenNodes(): List<AccessibilityNodeInfo> {
-        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
-            ?: return emptyList()
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
         val found = mutableListOf<AccessibilityNodeInfo>()
-        val pending = ArrayDeque(listOf(root))
+        val pending = ArrayDeque(automation.windows.mapNotNull { it.root })
         while (pending.isNotEmpty()) {
             val node = pending.removeFirst()
             found += node
