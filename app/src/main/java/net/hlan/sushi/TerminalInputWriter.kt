@@ -13,8 +13,9 @@ import java.util.concurrent.RejectedExecutionException
  * starts only after the one before it has finished — and the caller still never blocks, which
  * matters because the caller is the UI thread and a write can wait on the network.
  *
- * Everything that goes to the shell's input belongs on this queue, control keys included:
- * Ctrl+C sent around it could overtake the text typed just before it.
+ * Everything that goes to the shell's input belongs on this queue: control keys, because
+ * Ctrl+C sent around it could overtake the text typed just before it, and the startup command
+ * and a Play typed in after connecting, because the user can already be typing by then.
  */
 class TerminalInputWriter {
 

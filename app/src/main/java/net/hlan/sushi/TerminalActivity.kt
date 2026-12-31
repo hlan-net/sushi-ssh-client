@@ -215,7 +215,9 @@ class TerminalActivity : AppCompatActivity() {
                     // startup command run again after a reconnect.
                     val playName = pendingPlayName
                     pendingPlayName = null
-                    lifecycleScope.launch(Dispatchers.IO) {
+                    // Queued here, before updateUi() lets the user type, so that nothing typed
+                    // right after connecting can land ahead of or inside these.
+                    inputWriter.enqueue {
                         client.sendStartupCommand(config)
                         playName?.let { runPlay(it, client) }
                     }
@@ -243,11 +245,12 @@ class TerminalActivity : AppCompatActivity() {
         return sshSettings.getConfigOrNull(hostId)
     }
 
-    private suspend fun runPlay(name: String, client: TerminalBackend) {
+    /** Runs on [inputWriter]'s thread: the Play is typed into the shell like any other input. */
+    private fun runPlay(name: String, client: TerminalBackend) {
         val play = PlayDatabaseHelper.getInstance(this).getPlayByName(name)?.takeIf { it.interactive } ?: return
         val result = PlayRunner.execute(play = play, backend = client, values = emptyMap(), onLine = {})
         if (!result.success) {
-            withContext(Dispatchers.Main) {
+            runOnUiThread {
                 Toast.makeText(this@TerminalActivity, result.message, Toast.LENGTH_SHORT).show()
             }
         }
