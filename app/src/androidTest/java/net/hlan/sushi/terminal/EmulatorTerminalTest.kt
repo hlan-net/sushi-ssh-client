@@ -176,13 +176,28 @@ class EmulatorTerminalTest {
         )
     }
 
-    private fun findOnScreen(label: String): AccessibilityNodeInfo? =
-        screenNodes().firstOrNull { it.text?.toString() == label || it.contentDescription?.toString() == label }
+    private fun findOnScreen(label: String): AccessibilityNodeInfo? {
+        dismissCompatibilityDialog()
+        return screenNodes().firstOrNull { it.matches(label) }
+    }
+
+    private fun AccessibilityNodeInfo.matches(label: String): Boolean =
+        text?.toString() == label || contentDescription?.toString() == label
 
     /**
-     * Every node of every window, not only the active one: on an image with 16 KB pages the
-     * system puts an "Android App Compatibility" dialog over a debuggable app, and that dialog
-     * is then the active window.
+     * On an image with 16 KB pages the system puts an "Android App Compatibility" dialog over a
+     * debuggable app whose native libraries are not aligned for it, and the app's own window is
+     * not readable while it is up.
+     */
+    private fun dismissCompatibilityDialog() {
+        val nodes = screenNodes()
+        if (nodes.none { it.matches(COMPATIBILITY_DIALOG_TITLE) }) return
+        nodes.firstOrNull { it.matches("OK") }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        Thread.sleep(POLL_MS)
+    }
+
+    /**
+     * Every node of every window, walked by hand: a search by text skips virtual nodes.
      */
     private fun screenNodes(): List<AccessibilityNodeInfo> {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -233,5 +248,6 @@ class EmulatorTerminalTest {
         const val TIMEOUT_MS = 15_000L
         const val POLL_MS = 100L
         const val SETTLE_MS = 1_000L
+        const val COMPATIBILITY_DIALOG_TITLE = "Android App Compatibility"
     }
 }
