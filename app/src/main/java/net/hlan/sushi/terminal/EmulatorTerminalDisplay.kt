@@ -35,7 +35,7 @@ class EmulatorTerminalDisplay(
 
     val focusRequester = FocusRequester()
 
-    var inputEnabled by mutableStateOf(false)
+    var acceptsInput by mutableStateOf(false)
         private set
 
     val emulator: TerminalEmulator = TerminalEmulatorFactory.create(
@@ -71,7 +71,7 @@ class EmulatorTerminalDisplay(
     override fun transcript(): String = synchronized(mirror) { mirror.text }
 
     override fun setInputEnabled(enabled: Boolean) {
-        inputEnabled = enabled
+        acceptsInput = enabled
     }
 
     override fun focusInput() {

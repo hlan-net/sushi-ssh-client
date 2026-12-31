@@ -30,7 +30,7 @@ fun EmulatorTerminalScreen(
         initialFontSize = fontSize,
         backgroundColor = Color(display.palette.background),
         foregroundColor = Color(display.palette.foreground),
-        keyboardEnabled = display.inputEnabled,
+        keyboardEnabled = display.acceptsInput,
         focusRequester = display.focusRequester,
         onPasteRequest = onPasteRequest,
     )
