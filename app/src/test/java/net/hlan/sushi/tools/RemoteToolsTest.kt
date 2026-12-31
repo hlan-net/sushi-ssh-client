@@ -69,6 +69,8 @@ class RemoteToolsTest {
             recorded.add(command to result)
         }
         override fun newRequestId(): String = "req-${++nextId}"
+        var time = 0L
+        override fun now(): Long = time
     }
 
     private class Approver(var answer: Boolean = true) : CommandApprover {
@@ -308,6 +310,58 @@ class RemoteToolsTest {
         backend.results["history"] = SshCommandResult(true, 0, "  1  mysql -pS3cret")
 
         assertEquals(SecretRedactor.WITHHELD_OUTPUT, tools().runCommand("h1", "history").output)
+    }
+
+    @Test
+    fun commandCutOffWithoutExitStatus_isIncompleteAndStillRecorded() = runTest {
+        backend.results["sleep 600"] = SshCommandResult(false, null, "Command timed out")
+
+        val result = tools().runCommand("h1", "sleep 600")
+
+        assertEquals(CommandToolStatus.INCOMPLETE, result.status)
+        assertEquals(listOf("sleep 600"), environment.recorded.map { it.first })
+    }
+
+    @Test
+    fun failureDiagnostic_isRedacted() = runTest {
+        backend.results["uptime"] = SshCommandResult(
+            false, null, "proxy https://ops:s3cretpw@proxy.example.org refused", dispatched = false
+        )
+
+        val result = tools().runCommand("h1", "uptime")
+
+        assertEquals(CommandToolStatus.FAILED, result.status)
+        assertFalse(result.output.contains("s3cretpw"))
+    }
+
+    @Test
+    fun finishedResultNobodyCollected_isForgottenAfterRetention() = runTest {
+        val gate = CompletableDeferred<Boolean>()
+        approver.gate = gate
+        val tools = tools()
+        assertEquals(CommandToolStatus.PENDING, tools.runCommand("h1", "systemctl restart nginx").status)
+        gate.complete(true)
+        runCurrent()
+
+        environment.time = RemoteTools.RESULT_RETENTION_MS + 1
+        approver.gate = null
+        tools.runCommand("h1", "uptime")
+
+        assertEquals(CommandToolStatus.UNKNOWN_REQUEST, tools.commandResult("req-1").status)
+    }
+
+    @Test
+    fun unansweredApprovals_areBoundedAndNeverDropped() = runTest {
+        approver.gate = CompletableDeferred()
+        val tools = tools()
+        repeat(RemoteTools.MAX_PENDING) {
+            assertEquals(CommandToolStatus.PENDING, tools.runCommand("h1", "systemctl restart nginx").status)
+        }
+        environment.time = RemoteTools.RESULT_RETENTION_MS + 1
+
+        assertEquals(CommandToolStatus.FAILED, tools.runCommand("h1", "uptime").status)
+        assertEquals(CommandToolStatus.PENDING, tools.commandResult("req-1").status)
+        assertTrue(backend.executed.isEmpty())
     }
 
     @Test

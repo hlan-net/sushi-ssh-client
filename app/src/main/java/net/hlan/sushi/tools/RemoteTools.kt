@@ -40,6 +40,9 @@ class RemoteTools(
 ) {
     private val pending = ConcurrentHashMap<String, Deferred<CommandToolResult>>()
 
+    /** When each entry of [pending] was started, for [dropStaleResults]. */
+    private val startedAt = ConcurrentHashMap<String, Long>()
+
     fun listHosts(): List<ToolHost> = environment.allowedHosts().map { host ->
         ToolHost(
             id = host.id,
@@ -80,6 +83,13 @@ class RemoteTools(
             )
         }
 
+        dropStaleResults()
+        if (pending.size >= MAX_PENDING) {
+            return CommandToolResult(
+                CommandToolStatus.FAILED,
+                "Too many commands are waiting for approval or collection in Sushi. Collect or wait for those first."
+            )
+        }
         val requestId = environment.newRequestId()
         val needsApproval = safety == CommandSafety.SafetyLevel.CONFIRM
         val job = scope.async {
@@ -90,6 +100,7 @@ class RemoteTools(
             }
         }
         pending[requestId] = job
+        startedAt[requestId] = environment.now()
         return await(requestId, job)
     }
 
@@ -97,6 +108,23 @@ class RemoteTools(
     suspend fun commandResult(requestId: String): CommandToolResult {
         val job = pending[requestId] ?: return alreadyCollected()
         return await(requestId, job)
+    }
+
+    /**
+     * Forget finished results nobody collected within [RESULT_RETENTION_MS], so an assistant that
+     * abandons its requests does not grow the map. A command still waiting or running is never
+     * dropped — that would not stop it; [MAX_PENDING] bounds those instead.
+     */
+    private fun dropStaleResults() {
+        val cutoff = environment.now() - RESULT_RETENTION_MS
+        startedAt.forEach { (requestId, started) ->
+            val job = pending[requestId]
+            if (job == null) {
+                startedAt.remove(requestId)
+            } else if (started < cutoff && job.isCompleted && pending.remove(requestId, job)) {
+                startedAt.remove(requestId)
+            }
+        }
     }
 
     private fun alreadyCollected() = CommandToolResult(
@@ -112,7 +140,7 @@ class RemoteTools(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                CommandToolResult(CommandToolStatus.FAILED, "The command failed: ${e.message.orEmpty()}")
+                CommandToolResult(CommandToolStatus.FAILED, "The command failed: ${diagnostic(e.message)}")
             }
         }
         if (result == null) {
@@ -124,7 +152,9 @@ class RemoteTools(
         }
         // Removed with the job as the expected value, so of two callers that waited on the same
         // request only one takes the result away.
-        return if (pending.remove(requestId, job)) result else alreadyCollected()
+        if (!pending.remove(requestId, job)) return alreadyCollected()
+        startedAt.remove(requestId)
+        return result
     }
 
     private suspend fun approved(request: CommandApprovalRequest): Boolean = try {
@@ -159,11 +189,17 @@ class RemoteTools(
                 .getOrElse { e -> SshCommandResult(false, null, e.message.orEmpty(), dispatched = false) }
         }
         if (!result.dispatched) {
-            return CommandToolResult(CommandToolStatus.FAILED, "The command did not start: ${result.message}")
+            return CommandToolResult(
+                CommandToolStatus.FAILED,
+                "The command did not start: ${diagnostic(result.message)}"
+            )
         }
         runCatching { environment.recordCommand(host, command, result) }
+        // No exit status from a command that did not succeed: it was cut off, usually by its
+        // timeout, and did not finish as far as Sushi can tell.
+        val finished = result.success || result.exitStatus != null
         return CommandToolResult(
-            status = CommandToolStatus.COMPLETED,
+            status = if (finished) CommandToolStatus.COMPLETED else CommandToolStatus.INCOMPLETE,
             output = outgoingOutput(command, result.message),
             exitStatus = result.exitStatus
         )
@@ -192,12 +228,24 @@ class RemoteTools(
         /** Longest output handed to an assistant, in characters. */
         const val MAX_OUTPUT_CHARS = 8_000
 
+        /** Most commands that may be waiting or uncollected at once. */
+        const val MAX_PENDING = 16
+
+        /** How long a finished result waits to be collected before it is forgotten. */
+        const val RESULT_RETENTION_MS = 10 * 60_000L
+
         /** Room kept for the omission marker, which carries a count of up to ten digits. */
         private const val OMISSION_MARKER_CHARS = 48
 
         private const val LOCAL_NAME = "Local shell"
         private const val UNNAMED_PREFIX = "Unnamed host"
         private const val UNNAMED_ID_CHARS = 8
+
+        /**
+         * A failure message from the backend as it may leave the device. It is exception text,
+         * which can quote a URL or a command line, so it gets the same redaction and cap.
+         */
+        private fun diagnostic(message: String?): String = outgoingOutput("", message.orEmpty())
 
         /**
          * [output] as it may leave the device: withheld whole when [command] reads a secret

@@ -42,6 +42,9 @@ object SecretRedactor {
         return segments.any { words ->
             val lowered = words.map { it.lowercase() }
             dumpsShellVariables(lowered) ||
+                // Behind a wrapper the command position is not known without parsing the wrapper's
+                // own options (`sudo -u alice history`), so there the word anywhere is enough.
+                (lowered.firstOrNull() in COMMAND_PREFIXES && lowered.any { it in HISTORY_BUILTINS }) ||
                 // `sh -c 'export -p'`, `bash -lc set`: what follows `-c` is a command of its own.
                 lowered.indices.any { index ->
                     SHELL_COMMAND_FLAG.matches(lowered[index]) && dumpsShellVariables(lowered.drop(index + 1))
@@ -92,8 +95,7 @@ object SecretRedactor {
         return when (program) {
             "set" -> arguments.isEmpty()
             "export", "declare", "typeset" -> arguments.all { it.startsWith("-") }
-            // The shell's own history: every command typed, inline passwords and tokens included.
-            "history", "fc" -> true
+            in HISTORY_BUILTINS -> true
             else -> false
         }
     }
@@ -125,6 +127,9 @@ object SecretRedactor {
     private val SHELL_COMMAND_FLAG = Regex("""-[a-z]*c""")
 
     private val ASSIGNMENT = Regex("""[A-Za-z_][A-Za-z0-9_]*=.*""")
+
+    /** The shell's own history: every command typed, inline passwords and tokens included. */
+    private val HISTORY_BUILTINS = setOf("history", "fc")
 
     /** Words that may stand before the program without being it. */
     private val COMMAND_PREFIXES = setOf("sudo", "doas", "nohup", "time", "command", "builtin", "exec")

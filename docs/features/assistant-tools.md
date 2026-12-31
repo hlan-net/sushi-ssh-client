@@ -45,6 +45,9 @@ stays possible.
 - Every command that reached the shell is in the command history with its raw result.
 - A call waits 60 seconds. After that it returns *pending* with a request id and the command
   carries on; the result is collected once with `get_command_result`.
+- A finished result nobody collects is forgotten after 10 minutes, and at most 16 commands
+  wait at once. A command cut off without an exit status is reported as *incomplete*, not
+  completed.
 
 ## Steps
 

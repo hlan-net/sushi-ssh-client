@@ -5,6 +5,12 @@ enum class CommandToolStatus {
     /** The command ran; see the exit status and output. */
     COMPLETED,
 
+    /**
+     * The command reached the shell but no exit status came back, typically because it ran past
+     * its timeout. It may still be running and may have had effects.
+     */
+    INCOMPLETE,
+
     /** Waiting for the user's approval in Sushi, or still running; ask again with the request id. */
     PENDING,
 

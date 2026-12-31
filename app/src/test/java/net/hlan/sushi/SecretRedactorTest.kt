@@ -49,6 +49,8 @@ class SecretRedactorTest {
             "history",
             "history | tail -n 20",
             "fc -l",
+            "sudo -u alice history",
+            "doas -u alice fc -l",
             "cat /proc/1/environ",
             "gh auth token",
             "gcloud auth print-access-token",

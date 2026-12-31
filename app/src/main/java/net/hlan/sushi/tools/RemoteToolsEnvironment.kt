@@ -21,4 +21,7 @@ interface RemoteToolsEnvironment {
 
     /** A new id for a command request, unique among the pending ones. */
     fun newRequestId(): String = java.util.UUID.randomUUID().toString()
+
+    /** The current time in milliseconds; what uncollected results are aged by. */
+    fun now(): Long = System.currentTimeMillis()
 }
