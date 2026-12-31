@@ -57,7 +57,9 @@ class SecretRedactorTest {
             "echo $(cat .env)",
             "base64 < .env",
             "FOO=1 env",
-            "ssh -i ~/.ssh/id_ed25519 backup uptime"
+            "ssh -i ~/.ssh/id_ed25519 backup uptime",
+            "/usr/local/bin/aws configure list",
+            "/usr/bin/docker inspect web"
         )
 
         commands.forEach { command ->
@@ -143,6 +145,7 @@ class SecretRedactorTest {
             "Authorization: Basic [redacted]",
             SecretRedactor.redact("Authorization: Basic dXNlcjpodW50ZXIy")
         )
+        assertEquals("Bearer [redacted]", SecretRedactor.redact("Bearer abcdefghijklmnopqrst"))
         assertEquals("mysql -u root -p[redacted] shop", SecretRedactor.redact("mysql -u root -phunter2 shop"))
         assertEquals("sshpass -p [redacted] ssh pi@host", SecretRedactor.redact("sshpass -p hunter2 ssh pi@host"))
         assertEquals("curl -u admin:[redacted] https://x.test", SecretRedactor.redact("curl -u admin:hunter2 https://x.test"))

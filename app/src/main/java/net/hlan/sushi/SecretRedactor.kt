@@ -43,7 +43,8 @@ object SecretRedactor {
             dumpsShellVariables(words) ||
                 words.any { isSecretWord(it.lowercase()) } ||
                 words.zipWithNext().any { (first, second) ->
-                    (first.lowercase() to second.lowercase()) in SECRET_SUBCOMMANDS
+                    // By basename, so `/usr/bin/aws configure` is the same command as `aws configure`.
+                    (first.lowercase().substringAfterLast('/') to second.lowercase()) in SECRET_SUBCOMMANDS
                 }
         }
     }
@@ -173,7 +174,7 @@ object SecretRedactor {
         Regex("""\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}""") to REDACTED,
         // Authorization headers.
         Regex("""(?i)\b(authorization\s*[:=]\s*(?:[a-z]+\s+)?)[^\s"']+""") to "$1$REDACTED",
-        Regex("""(?i)\b(bearer\s+)(?=[A-Za-z0-9._~+/=-]*[0-9])[A-Za-z0-9._~+/=-]{16,}""") to "$1$REDACTED",
+        Regex("""(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{16,}""") to "$1$REDACTED",
         // NAME=value, NAME: value, "name": "value" where the name says it is a secret.
         Regex("""(?i)($SECRET_KEY["']?\s*[=:]\s*)(?!\[redacted])$VALUE""") to "$1$REDACTED",
         // --password value, --token=value.
