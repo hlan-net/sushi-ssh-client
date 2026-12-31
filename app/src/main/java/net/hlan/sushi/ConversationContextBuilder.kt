@@ -84,26 +84,58 @@ more than one could match.
      * Summarise the most recent commands run on the connected host, newest last so the list
      * reads chronologically.
      *
+     * With [redactSecrets] — the default, and what every cloud prompt gets — the history passes
+     * [SecretRedactor] first: the output of a command that reads a secret-bearing source is
+     * replaced by [SecretRedactor.WITHHELD_OUTPUT], and recognisable secrets in the remaining
+     * commands and output by [SecretRedactor.REDACTED]. Only the on-device model, whose prompt
+     * never leaves the phone, is given the history as stored.
+     *
      * Returns an empty string when [records] is empty.
      */
     fun recentCommandsSection(
         records: List<CommandHistoryRecord>,
         hostLabel: String,
-        formatTimestamp: (Long) -> String = ::formatDefault
+        formatTimestamp: (Long) -> String = ::formatDefault,
+        redactSecrets: Boolean = true
     ): String {
         if (records.isEmpty()) return ""
 
         val target = hostLabel.ifBlank { "this system" }
+        var hidSomething = false
         val lines = records
             .sortedBy { it.timestamp }
             .joinToString("\n") { record ->
-                val outcome = record.outputSummary
-                    .lineSequence()
-                    .firstOrNull { it.isNotBlank() }
-                    ?.take(120)
-                    ?: if (record.success) "(no output)" else "(failed)"
-                "- [${formatTimestamp(record.timestamp)}] ${record.command} → $outcome"
+                val withheld = redactSecrets && SecretRedactor.readsSecretSource(record.command)
+                val command = if (redactSecrets) SecretRedactor.redact(record.command) else record.command
+                val output = when {
+                    withheld -> ""
+                    redactSecrets -> SecretRedactor.redact(record.outputSummary)
+                    else -> record.outputSummary
+                }
+                if (withheld || command != record.command || output != record.outputSummary) {
+                    hidSomething = true
+                }
+                val outcome = if (withheld) {
+                    SecretRedactor.WITHHELD_OUTPUT
+                } else {
+                    output
+                        .lineSequence()
+                        .firstOrNull { it.isNotBlank() }
+                        ?.take(120)
+                        ?: if (record.success) "(no output)" else "(failed)"
+                }
+                "- [${formatTimestamp(record.timestamp)}] $command → $outcome"
             }
+        // Said only when it applies, so a history with nothing to hide reads as it always did.
+        val hiddenNote = if (hidSomething) {
+            "\n" + """
+Where this list says "${SecretRedactor.WITHHELD_OUTPUT}" or "${SecretRedactor.REDACTED}", the
+user's device hid text that may be a secret. Do not guess what it was, and say so if the user
+asks about it.
+            """.trimIndent()
+        } else {
+            ""
+        }
 
         return """
 ## Recent commands on $target
@@ -112,7 +144,7 @@ $lines
 
 These already ran. Refer to them when the user asks about a previous result or asks to repeat
 a check; re-run a command only when a fresh result is actually needed.
-        """.trimIndent()
+        """.trimIndent() + hiddenNote
     }
 
     private fun formatDefault(timestamp: Long): String =
