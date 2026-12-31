@@ -105,8 +105,10 @@ object SecretRedactor {
                 name in SECRET_FILE_NAMES ||
                 SECRET_NAME_PARTS.any { it in candidate } ||
                 SECRET_PATH_PARTS.any { it in candidate } ||
+                // By path component, so the directory itself (`tar cf - ~/.aws`) matches too.
+                candidate.split('/').any { it in SECRET_DIRECTORIES } ||
                 SECRET_SUFFIXES.any { name.endsWith(it) } ||
-                name.startsWith(".env") || ".env." in name ||
+                ".env" in name ||
                 (name.startsWith("id_") && !name.endsWith(".pub")) ||
                 name.endsWith("_history")
         }
@@ -151,11 +153,14 @@ object SecretRedactor {
     )
 
     private val SECRET_NAME_PARTS = listOf(
-        "secret", "credential", "token", "password", "apikey", "api_key", "api-key"
+        "secret", "credential", "token", "password", "apikey", "api_key", "api-key",
+        "private_key", "private-key", "privatekey"
     )
 
+    private val SECRET_DIRECTORIES = setOf(".ssh", ".aws", ".gnupg", ".kube")
+
     private val SECRET_PATH_PARTS = listOf(
-        ".ssh/", ".aws/", ".config/gcloud", ".gnupg/", ".kube/", ".docker/config.json",
+        ".config/gcloud", ".docker/config.json",
         "/etc/ssl/private", "/run/secrets"
     )
 
@@ -167,8 +172,8 @@ object SecretRedactor {
     private const val SECRET_KEY =
         """[A-Za-z0-9_.-]*(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential)[A-Za-z0-9_.-]*"""
 
-    /** A value: quoted, or up to the next whitespace. */
-    private const val VALUE = """(?:"[^"\n]*"|'[^'\n]*'|[^\s"',;]+)"""
+    /** A value: quoted — a backslash-escaped quote does not end it — or up to the next whitespace. */
+    private const val VALUE = """(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[^\s"',;]+)"""
 
     private val REPLACEMENTS: List<Pair<Regex, String>> = listOf(
         // PEM private key, complete or cut off by the output summary.

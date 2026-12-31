@@ -62,6 +62,11 @@ class SecretRedactorTest {
             "/usr/bin/docker inspect web",
             "docker --context prod inspect web",
             "aws --profile prod configure list",
+            "cat *.env*",
+            "cat /tmp/private_key",
+            "cat \"\$PRIVATE_KEY_FILE\"",
+            "tar cf - ~/.aws",
+            "find ~/.ssh -type f -exec cat {} \\;",
             "sh -c 'set'",
             "bash -c 'export -p'",
             "sudo bash -lc \"declare -x\""
@@ -134,6 +139,10 @@ class SecretRedactorTest {
         assertEquals(
             "{\"client_secret\": [redacted], \"port\": 8080}",
             SecretRedactor.redact("{\"client_secret\": \"abc123\", \"port\": 8080}")
+        )
+        assertEquals(
+            "{\"client_secret\":[redacted]}",
+            SecretRedactor.redact("{\"client_secret\":\"abc\\\"def\"}")
         )
         assertEquals("AWS_SECRET_ACCESS_KEY=[redacted]", SecretRedactor.redact("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCY"))
     }
