@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -135,6 +137,31 @@ class EmulatorTerminalTest {
             ).forEach { id ->
                 assertTrue("view $id is still shown", !activity.findViewById<View>(id).isShown)
             }
+        }
+    }
+
+    /** Nothing of the screen sits under the status bar or the navigation bar. */
+    @Test
+    fun newScreen_staysClearOfTheSystemBars() {
+        launchOnLocalShell()
+
+        waitFor("The screen is still under a system bar") {
+            var clear = false
+            scenario!!.onActivity { activity ->
+                val bar = activity.findViewById<View>(R.id.terminal_emulator_bar)
+                val screen = activity.findViewById<View>(R.id.terminal_emulator_view)
+                val bars = ViewCompat.getRootWindowInsets(bar)
+                    ?.getInsets(WindowInsetsCompat.Type.systemBars())
+                if (bars != null && bar.isLaidOut && screen.isLaidOut) {
+                    val position = IntArray(2)
+                    bar.getLocationInWindow(position)
+                    val top = position[1]
+                    screen.getLocationInWindow(position)
+                    val bottom = position[1] + screen.height
+                    clear = top >= bars.top && bottom <= bar.rootView.height - bars.bottom
+                }
+            }
+            clear
         }
     }
 

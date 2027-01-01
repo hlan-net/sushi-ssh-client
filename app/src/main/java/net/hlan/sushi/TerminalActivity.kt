@@ -24,7 +24,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -314,28 +313,36 @@ class TerminalActivity : AppCompatActivity() {
             rightMargin = edge
             topMargin = 0
         }
-        keepKeyRowAboveKeyboard()
+        keepClearOfSystemInsets()
     }
 
     /**
-     * Keeps the key row on top of the soft keyboard. Whether the system already makes room for
-     * the keyboard depends on the Android version, so this pads by exactly the part of the
-     * screen the keyboard still covers: nothing where the system has resized the content.
+     * Keeps the screen clear of the system bars, a display cutout and the soft keyboard, now
+     * that the root's own padding is gone. Whether the window's decor already makes room for
+     * them depends on the Android version, so this pads by exactly the part of each that still
+     * covers the root: nothing where the system has done it.
      */
-    private fun keepKeyRowAboveKeyboard() {
+    private fun keepClearOfSystemInsets() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val root = binding.root
         val position = IntArray(2)
+        val safeDrawing = WindowInsetsCompat.Type.systemBars() or
+            WindowInsetsCompat.Type.displayCutout() or
+            WindowInsetsCompat.Type.ime()
         val apply = Runnable {
-            val insets = ViewCompat.getRootWindowInsets(root)
-            if (insets != null) {
-                val keyboardHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val insets = ViewCompat.getRootWindowInsets(root)?.getInsets(safeDrawing)
+            if (insets != null && root.isLaidOut) {
                 root.getLocationInWindow(position)
-                val keyboardTop = root.rootView.height - keyboardHeight
-                // The root's own bottom edge does not move with its padding, so this settles.
-                val covered = (position[1] + root.height - keyboardTop).coerceAtLeast(0)
-                if (covered != root.paddingBottom) {
-                    root.updatePadding(bottom = covered)
+                val window = root.rootView
+                // The root's own edges do not move with its padding, so this settles.
+                val left = (insets.left - position[0]).coerceAtLeast(0)
+                val top = (insets.top - position[1]).coerceAtLeast(0)
+                val right = (position[0] + root.width - (window.width - insets.right)).coerceAtLeast(0)
+                val bottom = (position[1] + root.height - (window.height - insets.bottom)).coerceAtLeast(0)
+                if (left != root.paddingLeft || top != root.paddingTop ||
+                    right != root.paddingRight || bottom != root.paddingBottom
+                ) {
+                    root.setPadding(left, top, right, bottom)
                 }
             }
         }
@@ -343,6 +350,7 @@ class TerminalActivity : AppCompatActivity() {
             view.post(apply)
             insets
         }
+        root.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> view.post(apply) }
     }
 
     /** A key of the on-screen row: encoded by the emulator when there is one, fixed bytes otherwise. */
