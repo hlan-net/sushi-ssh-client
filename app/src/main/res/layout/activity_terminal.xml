@@ -25,6 +25,12 @@
         app:icon="@drawable/ic_terminal"
         app:iconGravity="textStart" />
 
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/terminal_emulator_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/terminal_error_banner"
         android:layout_width="match_parent"
@@ -89,7 +95,15 @@
         android:text="@string/session_log_placeholder"
         android:textColor="@color/sushi_terminal_text" />
 
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/terminal_emulator_view"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
+
     <LinearLayout
+        android:id="@+id/terminal_arrow_key_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -116,6 +130,7 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/terminal_edit_key_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -150,6 +165,7 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/terminal_action_key_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"

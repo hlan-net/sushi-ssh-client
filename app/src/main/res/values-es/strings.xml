@@ -582,4 +582,19 @@
     <string name="feedback_default_title">Comentarios desde la app</string>
     <string name="feedback_sent">Comentarios enviados: %1$s</string>
     <string name="feedback_send_failed">No se pudieron enviar los comentarios</string>
+    <!-- New terminal (emulator): status bar, key row and its setting -->
+    <string name="terminal_bar_status_connected">Conectado</string>
+    <string name="terminal_bar_status_connecting">Conectando…</string>
+    <string name="terminal_bar_status_retrying">Reintentando…</string>
+    <string name="terminal_bar_status_disconnected">Desconectado</string>
+    <string name="terminal_bar_status_lost">Conexión perdida</string>
+    <string name="terminal_bar_end">Terminar</string>
+    <string name="terminal_bar_connect">Conectar</string>
+    <string name="terminal_key_left_desc">Flecha izquierda</string>
+    <string name="terminal_key_right_desc">Flecha derecha</string>
+    <string name="terminal_key_up_desc">Flecha arriba</string>
+    <string name="terminal_key_down_desc">Flecha abajo</string>
+    <string name="terminal_key_more_desc">Más teclas</string>
+    <string name="settings_new_terminal_title">Nuevo terminal (beta)</string>
+    <string name="settings_new_terminal_subtitle">Dibuja programas de pantalla completa como vim, tmux y las CLI de agentes.</string>
 </resources>

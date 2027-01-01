@@ -17,8 +17,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.runtime.getValue
 import androidx.core.os.LocaleListCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -30,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.hlan.sushi.conversation.SushiComposeTheme
 import net.hlan.sushi.databinding.ActivitySettingsBinding
 import net.hlan.sushi.databinding.DialogFeedbackBinding
 import net.hlan.sushi.databinding.DialogGithubDeviceCodeBinding
@@ -37,6 +41,9 @@ import net.hlan.sushi.databinding.PageSettingsDriveBinding
 import net.hlan.sushi.databinding.PageSettingsGeminiBinding
 import net.hlan.sushi.databinding.PageSettingsGeneralBinding
 import net.hlan.sushi.databinding.PageSettingsSshBinding
+import net.hlan.sushi.terminal.NewTerminalSettingSection
+import net.hlan.sushi.terminal.NewTerminalSettingViewModel
+import net.hlan.sushi.terminal.TerminalPreferences
 
 class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
@@ -221,6 +228,7 @@ class SettingsActivity : AppCompatActivity() {
         setupThemePicker(pageBinding)
         setupAccentPicker(pageBinding)
         setupFontSizePicker(pageBinding)
+        mountNewTerminalSetting(pageBinding)
 
         pageBinding.managePlaysButton.setOnClickListener {
             startActivity(Intent(this, PlaysActivity::class.java))
@@ -246,6 +254,20 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         resumePendingGitHubDeviceFlowIfNeeded(pageBinding)
+    }
+
+    /** The switch is a Compose section with its own state holder; the activity only mounts it. */
+    private fun mountNewTerminalSetting(pageBinding: PageSettingsGeneralBinding) {
+        val viewModel = ViewModelProvider(
+            this,
+            NewTerminalSettingViewModel.Factory(TerminalPreferences(this))
+        )[NewTerminalSettingViewModel::class.java]
+        pageBinding.newTerminalSettingView.setContent {
+            SushiComposeTheme {
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                NewTerminalSettingSection(state = state, onEnabledChange = viewModel::onEnabledChange)
+            }
+        }
     }
 
     private fun refreshGitHubAccountStatus(pageBinding: PageSettingsGeneralBinding) {

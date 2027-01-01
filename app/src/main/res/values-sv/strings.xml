@@ -581,4 +581,19 @@
     <string name="feedback_default_title">Feedback från appen</string>
     <string name="feedback_sent">Feedback skickad: %1$s</string>
     <string name="feedback_send_failed">Det gick inte att skicka feedbacken</string>
+    <!-- New terminal (emulator): status bar, key row and its setting -->
+    <string name="terminal_bar_status_connected">Ansluten</string>
+    <string name="terminal_bar_status_connecting">Ansluter…</string>
+    <string name="terminal_bar_status_retrying">Försöker igen…</string>
+    <string name="terminal_bar_status_disconnected">Frånkopplad</string>
+    <string name="terminal_bar_status_lost">Anslutningen bröts</string>
+    <string name="terminal_bar_end">Avsluta</string>
+    <string name="terminal_bar_connect">Anslut</string>
+    <string name="terminal_key_left_desc">Vänsterpil</string>
+    <string name="terminal_key_right_desc">Högerpil</string>
+    <string name="terminal_key_up_desc">Uppåtpil</string>
+    <string name="terminal_key_down_desc">Nedåtpil</string>
+    <string name="terminal_key_more_desc">Fler tangenter</string>
+    <string name="settings_new_terminal_title">Ny terminal (beta)</string>
+    <string name="settings_new_terminal_subtitle">Ritar helskärmsprogram som vim, tmux och agent-CLI:er.</string>
 </resources>
