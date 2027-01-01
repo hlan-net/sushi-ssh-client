@@ -194,15 +194,20 @@ class RemoteTools(
                 "${nameOf(host)} is no longer open to assistants in Sushi."
             )
         }
-        val backend = environment.connectedBackend(host.id)?.takeIf { it.isConnected() }
-            ?: return CommandToolResult(
-                CommandToolStatus.NOT_CONNECTED,
-                "Sushi lost the connection to ${nameOf(host)} before the command ran."
-            )
+        // The connection is checked on the thread that runs the command, as its last step before
+        // it: a queued dispatcher must not turn the check into an old answer. The check and the
+        // call are still two steps. Over SSH a session closed in between fails the exec channel;
+        // the local shell has no such tie (it runs commands without a session, as Plays do), so
+        // there a disconnect in that instant lets this one, already admitted, command through.
         val result = withContext(ioDispatcher) {
+            val backend = environment.connectedBackend(host.id)?.takeIf { it.isConnected() }
+                ?: return@withContext null
             runCatching { backend.execCommand(command, timeoutMs) }
                 .getOrElse { e -> SshCommandResult(false, null, e.message.orEmpty(), dispatched = false) }
-        }
+        } ?: return CommandToolResult(
+            CommandToolStatus.NOT_CONNECTED,
+            "Sushi lost the connection to ${nameOf(host)} before the command ran."
+        )
         if (!result.dispatched) {
             return CommandToolResult(
                 CommandToolStatus.FAILED,

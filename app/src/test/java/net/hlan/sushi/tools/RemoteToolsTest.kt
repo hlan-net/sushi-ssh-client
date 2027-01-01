@@ -1,6 +1,7 @@
 package net.hlan.sushi.tools
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -18,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 /**
  * [RemoteTools] against a scripted backend and approver: which commands run, which wait for the
@@ -73,6 +75,21 @@ class RemoteToolsTest {
         override fun newRequestId(): String = "req-${++nextId}"
         var time = 0L
         override fun now(): Long = time
+    }
+
+    /** Holds what is dispatched to it until [release], like an I/O pool with no free thread. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val queued = mutableListOf<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            queued.add(block)
+        }
+
+        fun release() {
+            val blocks = queued.toList()
+            queued.clear()
+            blocks.forEach { it.run() }
+        }
     }
 
     private class Approver(var answer: Boolean = true) : CommandApprover {
@@ -401,6 +418,22 @@ class RemoteToolsTest {
             listOf(RemoteTools.MIN_COMMAND_TIMEOUT_MS, RemoteTools.MAX_COMMAND_TIMEOUT_MS),
             backend.timeouts
         )
+    }
+
+    @Test
+    fun connectionLostWhileTheCommandWaitsForAThread_doesNotRun() = runTest {
+        val held = HeldDispatcher()
+        val tools = RemoteTools(environment, approver, backgroundScope, held)
+
+        val call = async { tools.runCommand("h1", "uptime") }
+        // Admitted and handed to the I/O dispatcher, which has not run it yet.
+        runCurrent()
+        backend.connected = false
+        held.release()
+        val result = call.await()
+
+        assertEquals(CommandToolStatus.NOT_CONNECTED, result.status)
+        assertTrue(backend.executed.isEmpty())
     }
 
     @Test
