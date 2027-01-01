@@ -153,7 +153,8 @@ class RemoteTools(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                CommandToolResult(CommandToolStatus.FAILED, "The command failed: ${diagnostic(e.message)}")
+                // No exception text: what it quotes cannot be checked against the command here.
+                CommandToolResult(CommandToolStatus.FAILED, "The command failed inside Sushi.")
             }
         }
         if (result == null) {
@@ -204,7 +205,7 @@ class RemoteTools(
         if (!result.dispatched) {
             return CommandToolResult(
                 CommandToolStatus.FAILED,
-                "The command did not start: ${diagnostic(result.message)}"
+                "The command did not start: ${outgoingOutput(command, result.message)}"
             )
         }
         runCatching { environment.recordCommand(host, command, result) }
@@ -253,12 +254,6 @@ class RemoteTools(
         private const val LOCAL_NAME = "Local shell"
         private const val UNNAMED_PREFIX = "Unnamed host"
         private const val UNNAMED_ID_CHARS = 8
-
-        /**
-         * A failure message from the backend as it may leave the device. It is exception text,
-         * which can quote a URL or a command line, so it gets the same redaction and cap.
-         */
-        private fun diagnostic(message: String?): String = outgoingOutput("", message.orEmpty())
 
         /**
          * [output] as it may leave the device: withheld whole when [command] reads a secret

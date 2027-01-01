@@ -48,7 +48,8 @@ object CommandSafety {
 
     // Commands whose arguments decide whether they only read; see isSafe.
     private val argumentInspected = setOf(
-        "env", "find", "sort", "date", "hostname", "ip", "ifconfig", "iwconfig", "journalctl"
+        "env", "find", "sort", "date", "hostname", "ip", "ifconfig", "iwconfig", "journalctl",
+        "history"
     )
     private val shellQuoting = "'\"\\"
     private val shellExpansion = "\${"
@@ -277,6 +278,9 @@ object CommandSafety {
             hasShortOption(it, 'o', "kt") || isLongOption(it, "--output") ||
                 isLongOption(it, "--compress-program")
         }
+        // Bare `history` and `history 20` list. Every option either changes the history list or
+        // file (-c, -d, -w, -a, -r, -n, -s) or expands its arguments (-p).
+        "history" -> args.any { it.startsWith("-") }
         // date: -d, -f, -I and -r take an operand.
         "date" -> args.any { hasShortOption(it, 's', "dfir") || it.startsWith("--set") }
         // `hostname <name>` sets the name, as do -b/--boot and -F/--file, whether the file

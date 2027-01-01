@@ -335,6 +335,16 @@ class RemoteToolsTest {
     }
 
     @Test
+    fun failureDiagnosticOfASecretSource_isWithheld() = runTest {
+        backend.results["printenv"] = SshCommandResult(false, null, "TOKEN=abc exec failed", dispatched = false)
+
+        val result = tools().runCommand("h1", "printenv")
+
+        assertEquals(CommandToolStatus.FAILED, result.status)
+        assertFalse(result.output.contains("TOKEN=abc"))
+    }
+
+    @Test
     fun finishedResultNobodyCollected_isForgottenAfterRetention() = runTest {
         val gate = CompletableDeferred<Boolean>()
         approver.gate = gate

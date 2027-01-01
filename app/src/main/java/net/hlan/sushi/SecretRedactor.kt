@@ -42,9 +42,7 @@ object SecretRedactor {
         return segments.any { words ->
             val lowered = words.map { it.lowercase() }
             dumpsShellVariables(lowered) ||
-                // Behind a wrapper the command position is not known without parsing the wrapper's
-                // own options (`sudo -u alice history`), so there the word anywhere is enough.
-                (lowered.firstOrNull() in COMMAND_PREFIXES && lowered.any { it in HISTORY_BUILTINS }) ||
+                readsShellHistory(lowered) ||
                 // `sh -c 'export -p'`, `bash -lc set`: what follows `-c` is a command of its own.
                 lowered.indices.any { index ->
                     SHELL_COMMAND_FLAG.matches(lowered[index]) && dumpsShellVariables(lowered.drop(index + 1))
@@ -95,10 +93,20 @@ object SecretRedactor {
         return when (program) {
             "set" -> arguments.isEmpty()
             "export", "declare", "typeset" -> arguments.all { it.startsWith("-") }
-            in HISTORY_BUILTINS -> true
             else -> false
         }
     }
+
+    /**
+     * Whether [words] name the shell's own history (`history`, `fc`). The word anywhere is
+     * enough — behind `sudo -u alice`, inside `sh -c '…'`, after `ssh host` — because finding
+     * the command position would take parsing every wrapper's options. The exception is a
+     * program in command position that has a `history` subcommand of its own
+     * (`kubectl rollout history`).
+     */
+    private fun readsShellHistory(words: List<String>): Boolean =
+        words.any { it in HISTORY_BUILTINS } &&
+            words.firstOrNull()?.substringAfterLast('/') !in HISTORY_SUBCOMMAND_PROGRAMS
 
     private fun isSecretWord(word: String): Boolean {
         // `--from-file=./prod.env` and `FOO=$(cat .env)` carry the path after the `=`.
@@ -130,6 +138,9 @@ object SecretRedactor {
 
     /** The shell's own history: every command typed, inline passwords and tokens included. */
     private val HISTORY_BUILTINS = setOf("history", "fc")
+
+    /** Programs whose `history` subcommand is about something other than typed commands. */
+    private val HISTORY_SUBCOMMAND_PROGRAMS = setOf("kubectl", "helm", "dnf", "yum", "zpool")
 
     /** Words that may stand before the program without being it. */
     private val COMMAND_PREFIXES = setOf("sudo", "doas", "nohup", "time", "command", "builtin", "exec")
