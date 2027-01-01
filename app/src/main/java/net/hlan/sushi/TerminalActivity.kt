@@ -411,7 +411,13 @@ class TerminalActivity : AppCompatActivity() {
                 isConnecting = false
                 isRetrying = false
                 if (result.success) {
-                    sshClient = client
+                    // Published under the replies' lock, with the held ones queued first: a
+                    // reply the emulator produces at this very moment lands behind them.
+                    synchronized(earlyReplies) {
+                        val replies = takeEarlyReplies()
+                        if (replies.isNotEmpty()) inputWriter.enqueue { client.sendText(replies) }
+                        sshClient = client
+                    }
                     didLoseConnection = false
                     lastConnectFailure = null
                     hideErrorBanner()
@@ -432,9 +438,7 @@ class TerminalActivity : AppCompatActivity() {
                     pendingPlayName = null
                     // Queued here, before updateUi() lets the user type, so that nothing typed
                     // right after connecting can land ahead of or inside these.
-                    val replies = takeEarlyReplies()
                     inputWriter.enqueue {
-                        if (replies.isNotEmpty()) client.sendText(replies)
                         // The PTY starts at the server's default size; the emulator's grid was
                         // laid out before there was a session to tell.
                         emulatorDisplay?.let { client.resizePty(it.columns, it.rows, 0, 0) }
@@ -648,11 +652,12 @@ class TerminalActivity : AppCompatActivity() {
 
     /** Queues [input] for the session behind everything typed before it; a failed write is shown. */
     private fun writeToShell(input: String) {
-        val client = sshClient
-        if (client == null) {
-            synchronized(earlyReplies) { earlyReplies.append(input) }
-            return
-        }
+        val client = synchronized(earlyReplies) {
+            sshClient ?: run {
+                earlyReplies.append(input)
+                null
+            }
+        } ?: return
         inputWriter.enqueue {
             val result = client.sendText(input)
             if (!result.success) {
@@ -769,8 +774,8 @@ class TerminalActivity : AppCompatActivity() {
         private const val EXTRA_PLAY_NAME = "extra_play_name"
 
         /**
-         * Opens the terminal on the emulator instead of the line-buffer view. Nothing in the app
-         * sets it yet: the emulator is a trial, reached only by an intent that names it.
+         * Picks the terminal whatever the setting says: true for the emulator, false for the
+         * line-buffer view. Nothing in the app sets it; it is how a test chooses.
          */
         private const val EXTRA_EMULATOR = "extra_terminal_emulator"
         private const val CONNECTION_MONITOR_INTERVAL_MS = 1500L
