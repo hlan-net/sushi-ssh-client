@@ -102,11 +102,14 @@ object SecretRedactor {
      * enough — behind `sudo -u alice`, inside `sh -c '…'`, after `ssh host` — because finding
      * the command position would take parsing every wrapper's options. The exception is a
      * program in command position that has a `history` subcommand of its own
-     * (`kubectl rollout history`).
+     * (`kubectl rollout history`), unless it is also told to run a command (`kubectl exec`).
      */
     private fun readsShellHistory(words: List<String>): Boolean =
-        words.any { it in HISTORY_BUILTINS } &&
-            words.firstOrNull()?.substringAfterLast('/') !in HISTORY_SUBCOMMAND_PROGRAMS
+        words.any { it in HISTORY_BUILTINS } && !(
+            words.firstOrNull()?.substringAfterLast('/') in HISTORY_SUBCOMMAND_PROGRAMS &&
+                // `kubectl exec web -- history` runs a shell's history after all.
+                words.none { it in RUNS_A_COMMAND }
+            )
 
     private fun isSecretWord(word: String): Boolean {
         // `--from-file=./prod.env` and `FOO=$(cat .env)` carry the path after the `=`.
@@ -140,6 +143,9 @@ object SecretRedactor {
     private val HISTORY_BUILTINS = setOf("history", "fc")
 
     /** Programs whose `history` subcommand is about something other than typed commands. */
+    /** Subcommands and separators after which a program runs a command given to it. */
+    private val RUNS_A_COMMAND = setOf("exec", "run", "debug", "--")
+
     private val HISTORY_SUBCOMMAND_PROGRAMS = setOf("kubectl", "helm", "dnf", "yum", "zpool")
 
     /** Words that may stand before the program without being it. */

@@ -54,6 +54,7 @@ class SecretRedactorTest {
             "sh -c 'sudo -u alice history'",
             "ssh web history",
             "ssh web fc -l",
+            "kubectl exec web -- history",
             "cat /proc/1/environ",
             "gh auth token",
             "gcloud auth print-access-token",
