@@ -46,6 +46,15 @@ class SecretRedactorTest {
             "docker compose config",
             "cat ~/.netrc",
             "cat ~/.bash_history",
+            "history",
+            "history | tail -n 20",
+            "fc -l",
+            "sudo -u alice history",
+            "doas -u alice fc -l",
+            "sh -c 'sudo -u alice history'",
+            "ssh web history",
+            "ssh web fc -l",
+            "kubectl exec web -- history",
             "cat /proc/1/environ",
             "gh auth token",
             "gcloud auth print-access-token",
@@ -80,6 +89,8 @@ class SecretRedactorTest {
     @Test
     fun readsSecretSource_leavesOrdinaryCommandsAlone() {
         val commands = listOf(
+            "kubectl rollout history deployment/web",
+            "helm history web",
             "uptime",
             "df -h",
             "free -m",

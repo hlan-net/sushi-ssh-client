@@ -173,6 +173,19 @@ class CommandSafetyTest {
     fun confirm_systemctlStop() = assertEquals(SafetyLevel.CONFIRM, CommandSafety.classify("systemctl stop nginx"))
 
     @Test
+    fun safeCommand_historyListing() {
+        assertEquals(SafetyLevel.SAFE, CommandSafety.classify("history"))
+        assertEquals(SafetyLevel.SAFE, CommandSafety.classify("history 20"))
+    }
+
+    @Test
+    fun confirm_historyOptionsThatChangeIt() {
+        assertEquals(SafetyLevel.CONFIRM, CommandSafety.classify("history -c"))
+        assertEquals(SafetyLevel.CONFIRM, CommandSafety.classify("history -w"))
+        assertEquals(SafetyLevel.CONFIRM, CommandSafety.classify("history -d 5"))
+    }
+
+    @Test
     fun confirm_touch() = assertEquals(SafetyLevel.CONFIRM, CommandSafety.classify("touch /tmp/foo"))
 
     @Test

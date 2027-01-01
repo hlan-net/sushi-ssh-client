@@ -42,6 +42,7 @@ object SecretRedactor {
         return segments.any { words ->
             val lowered = words.map { it.lowercase() }
             dumpsShellVariables(lowered) ||
+                readsShellHistory(lowered) ||
                 // `sh -c 'export -p'`, `bash -lc set`: what follows `-c` is a command of its own.
                 lowered.indices.any { index ->
                     SHELL_COMMAND_FLAG.matches(lowered[index]) && dumpsShellVariables(lowered.drop(index + 1))
@@ -96,6 +97,20 @@ object SecretRedactor {
         }
     }
 
+    /**
+     * Whether [words] name the shell's own history (`history`, `fc`). The word anywhere is
+     * enough — behind `sudo -u alice`, inside `sh -c '…'`, after `ssh host` — because finding
+     * the command position would take parsing every wrapper's options. The exception is a
+     * program in command position that has a `history` subcommand of its own
+     * (`kubectl rollout history`), unless it is also told to run a command (`kubectl exec`).
+     */
+    private fun readsShellHistory(words: List<String>): Boolean =
+        words.any { it in HISTORY_BUILTINS } && !(
+            words.firstOrNull()?.substringAfterLast('/') in HISTORY_SUBCOMMAND_PROGRAMS &&
+                // `kubectl exec web -- history` runs a shell's history after all.
+                words.none { it in RUNS_A_COMMAND }
+            )
+
     private fun isSecretWord(word: String): Boolean {
         // `--from-file=./prod.env` and `FOO=$(cat .env)` carry the path after the `=`.
         val candidates = listOf(word, word.substringAfterLast('=')).distinct()
@@ -123,6 +138,15 @@ object SecretRedactor {
     private val SHELL_COMMAND_FLAG = Regex("""-[a-z]*c""")
 
     private val ASSIGNMENT = Regex("""[A-Za-z_][A-Za-z0-9_]*=.*""")
+
+    /** The shell's own history: every command typed, inline passwords and tokens included. */
+    private val HISTORY_BUILTINS = setOf("history", "fc")
+
+    /** Programs whose `history` subcommand is about something other than typed commands. */
+    /** Subcommands and separators after which a program runs a command given to it. */
+    private val RUNS_A_COMMAND = setOf("exec", "run", "debug", "--")
+
+    private val HISTORY_SUBCOMMAND_PROGRAMS = setOf("kubectl", "helm", "dnf", "yum", "zpool")
 
     /** Words that may stand before the program without being it. */
     private val COMMAND_PREFIXES = setOf("sudo", "doas", "nohup", "time", "command", "builtin", "exec")
