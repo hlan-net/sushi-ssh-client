@@ -169,6 +169,9 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     "minifiedDebugImplementation"("androidx.compose.ui:ui-test-manifest")
 
+    // Terminal emulator (ConnectBot's Compose terminal over libvterm, Apache-2.0 / MIT).
+    implementation("org.connectbot:termlib:0.6.0")
+
     implementation("com.squareup.moshi:moshi-kotlin:1.15.2")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
 

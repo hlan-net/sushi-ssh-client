@@ -134,6 +134,12 @@
                 android:inputType="none" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/new_terminal_setting_view"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" />
+
         <TextView
             android:id="@+id/management_section_title"
             style="@style/TextAppearance.Sushi.Body"

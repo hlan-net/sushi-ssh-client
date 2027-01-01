@@ -600,4 +600,27 @@
     <string name="feedback_default_title">Feedback from app</string>
     <string name="feedback_sent">Feedback sent: %1$s</string>
     <string name="feedback_send_failed">Sending feedback failed</string>
+    <!-- New terminal (emulator): status bar, key row and its setting -->
+    <string name="terminal_bar_status_connected">Connected</string>
+    <string name="terminal_bar_status_connecting">Connecting…</string>
+    <string name="terminal_bar_status_retrying">Retrying…</string>
+    <string name="terminal_bar_status_disconnected">Disconnected</string>
+    <string name="terminal_bar_status_lost">Connection lost</string>
+    <string name="terminal_bar_end">End</string>
+    <string name="terminal_bar_connect">Connect</string>
+    <string name="terminal_key_left_desc">Left arrow</string>
+    <string name="terminal_key_right_desc">Right arrow</string>
+    <string name="terminal_key_up_desc">Up arrow</string>
+    <string name="terminal_key_down_desc">Down arrow</string>
+    <string name="terminal_key_more_desc">More keys</string>
+    <string name="settings_new_terminal_title">New terminal (beta)</string>
+    <string name="settings_new_terminal_subtitle">Draws full-screen programs such as vim, tmux and agent CLIs.</string>
+    <string name="terminal_key_esc" translatable="false">Esc</string>
+    <string name="terminal_key_tab" translatable="false">Tab</string>
+    <string name="terminal_key_ctrl" translatable="false">Ctrl</string>
+    <string name="terminal_key_left" translatable="false">\u2190</string>
+    <string name="terminal_key_right" translatable="false">\u2192</string>
+    <string name="terminal_key_interrupt" translatable="false">^C</string>
+    <string name="terminal_key_more" translatable="false">\u22ef</string>
+    <string name="terminal_bar_host_status" translatable="false">%1$s \u00b7 %2$s</string>
 </resources>

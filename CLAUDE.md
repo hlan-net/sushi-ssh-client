@@ -73,7 +73,7 @@ Two UI patterns coexist while the screens migrate, one at a time, from the first
 **UI navigation:**
 - `MainActivity` — `ViewPager2` with Terminal and Plays tabs; complex page binding setup in `onCreate`.
 - `SettingsActivity` — `ViewPager2` carousel with General, SSH, Gemini, Drive pages.
-- `TerminalActivity` — interactive SSH terminal using the custom `TerminalView`.
+- `TerminalActivity` — interactive SSH terminal using the custom `TerminalView`, or, when *Settings → General → New terminal (beta)* is on, a terminal emulator (ConnectBot's termlib) with its own Compose status bar and key row. The activity talks to either through `TerminalDisplay` (`net.hlan.sushi.terminal`); `EmulatorTerminalViewModel` holds the emulator screen's state.
 
 **Threading:** Legacy code uses `Thread { ... }` / `runOnUiThread { ... }`. Newer activity code uses `lifecycleScope.launch` + `Dispatchers.IO`; ViewModels use `viewModelScope`. Do not mix styles within a new feature; follow the existing pattern in the file you're editing.
 

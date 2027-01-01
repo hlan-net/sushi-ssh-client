@@ -93,3 +93,13 @@
 -keep class androidx.compose.** { *; }
 -dontwarn androidx.compose.**
 
+# EmulatorTerminalTest waits on and types through the published session; TerminalChromeTest
+# builds the new terminal's state, actions and composables directly, with values and defaults
+# production never passes.
+-keepclassmembers class net.hlan.sushi.TerminalSessionHolder {
+    public boolean isConnected();
+    public net.hlan.sushi.TerminalBackend getActiveBackend();
+}
+-keep interface net.hlan.sushi.TerminalBackend { *; }
+-keepclassmembers class net.hlan.sushi.SshCommandResult { public *; }
+-keep class net.hlan.sushi.terminal.** { *; }
