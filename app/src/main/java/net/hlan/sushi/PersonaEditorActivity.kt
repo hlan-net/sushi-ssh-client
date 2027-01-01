@@ -102,12 +102,17 @@ class PersonaEditorActivity : AppCompatActivity() {
         }
         val content = if (result.message.contains(MISSING_MARKER)) {
             "" // No persona yet — start from a blank editor.
+        } else if (result.truncated) {
+            // The payload outgrew what execCommand keeps and has an omission line in its
+            // middle. Base64.DEFAULT skips characters outside its alphabet, so that could still
+            // decode — to a persona with a hole in it. Never decode an incomplete payload.
+            null
         } else {
             decodeBase64(result.message)
         }
         if (content == null) {
-            // The remote output wasn't decodable base64. Do NOT populate an empty editor —
-            // saving that would overwrite SUSHI.md with an empty file.
+            // The remote output wasn't complete, decodable base64. Do NOT populate the editor —
+            // saving that would overwrite SUSHI.md with an empty or damaged file.
             showConnectionError(getString(R.string.persona_editor_decode_error)) { loadPersona(host) }
             return
         }

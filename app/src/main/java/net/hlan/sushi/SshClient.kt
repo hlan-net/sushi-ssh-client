@@ -10,7 +10,6 @@ import com.jcraft.jsch.JSchUnknownHostKeyException
 import com.jcraft.jsch.KeyPair
 import com.jcraft.jsch.Session
 import com.jcraft.jsch.UserInfo
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -118,7 +117,12 @@ data class SshCommandResult(
      * opened. A command that timed out is still dispatched: it ran and may have had side
      * effects, so it belongs in the command history even though no exit status came back.
      */
-    val dispatched: Boolean = true
+    val dispatched: Boolean = true,
+    /**
+     * Whether [message] is less than the command printed: the output outgrew what
+     * [BoundedOutputBuffer] keeps, and the middle was replaced by a line saying so.
+     */
+    val truncated: Boolean = false
 )
 
 data class SftpUploadResult(
@@ -632,7 +636,9 @@ class SshClient(
      * @param timeoutMs Maximum time to wait for the command to finish before aborting.
      * @return [SshCommandResult] with [SshCommandResult.success] reflecting exit code 0,
      *   [SshCommandResult.exitStatus] set to the process exit code, and
-     *   [SshCommandResult.message] containing the combined stdout/stderr output.
+     *   [SshCommandResult.message] containing the combined stdout/stderr output. Each of the
+     *   two is kept through a [BoundedOutputBuffer], so a command that prints without end
+     *   costs a fixed amount of memory; [onChunk] still receives all of stdout.
      */
     override fun execCommand(
         command: String,
@@ -653,8 +659,9 @@ class SshClient(
             val ch = channel!!
             ch.setCommand(command)
 
-            val stderrBuffer = ByteArrayOutputStream()
-            ch.setErrStream(stderrBuffer)
+            val stderrBuffer = BoundedOutputBuffer()
+            val stderrStream = stderrBuffer.asUtf8OutputStream()
+            ch.setErrStream(stderrStream)
 
             // inputStream must be obtained before connect()
             val stdout = ch.inputStream
@@ -666,19 +673,11 @@ class SshClient(
             // requiring the reader thread to hold any lock. Reading through InputStreamReader
             // (rather than copyTo a byte buffer) lets us hand chunks to onChunk as they arrive
             // instead of only surfacing output once the whole command has finished.
-            val outputBuilder = StringBuilder()
+            val outputBuilder = BoundedOutputBuffer()
             val readerError = AtomicReference<Exception?>(null)
             val readerThread = Thread {
                 try {
-                    val reader = InputStreamReader(stdout, Charsets.UTF_8)
-                    val buf = CharArray(4096)
-                    while (true) {
-                        val n = reader.read(buf)
-                        if (n < 0) break
-                        val chunk = String(buf, 0, n)
-                        outputBuilder.append(chunk)
-                        onChunk?.invoke(chunk)
-                    }
+                    outputBuilder.readFrom(InputStreamReader(stdout, Charsets.UTF_8), onChunk)
                 } catch (e: Exception) {
                     readerError.set(e)
                 }
@@ -713,10 +712,12 @@ class SshClient(
             }
 
             val exitStatus = ch.exitStatus
-            val stdoutStr = outputBuilder.toString().trim()
-            // Not stderrBuffer.toString(Charsets.UTF_8): that overload is API 33+,
-            // and this line runs on every exec down to the app's minSdk of 26.
-            val stderrStr = String(stderrBuffer.toByteArray(), Charsets.UTF_8).trim()
+            // Ends the stderr decoding: an incomplete last character becomes U+FFFD.
+            stderrStream.close()
+            val stdoutKept = outputBuilder.snapshot()
+            val stderrKept = stderrBuffer.snapshot()
+            val stdoutStr = stdoutKept.text.trim()
+            val stderrStr = stderrKept.text.trim()
 
             val fullOutput = when {
                 stdoutStr.isNotBlank() && stderrStr.isNotBlank() -> "$stdoutStr\n$stderrStr"
@@ -725,7 +726,12 @@ class SshClient(
                 else -> ""
             }
 
-            SshCommandResult(exitStatus == 0, exitStatus, fullOutput)
+            SshCommandResult(
+                exitStatus == 0,
+                exitStatus,
+                fullOutput,
+                truncated = stdoutKept.truncated || stderrKept.truncated
+            )
         }.getOrElse { error ->
             val message = error.message?.takeIf { it.isNotBlank() } ?: "Exec failed"
             SshCommandResult(false, null, message, dispatched = dispatched)
