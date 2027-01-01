@@ -58,7 +58,8 @@ class RemoteTools(
     /**
      * Run [command] on the host [hostRef] names, by id or — case-insensitively — by name.
      *
-     * @param timeoutMs How long the command itself may run once it has started.
+     * @param timeoutMs How long the command itself may run once it has started. The value comes
+     * from the assistant, so it is kept within [MIN_COMMAND_TIMEOUT_MS]..[MAX_COMMAND_TIMEOUT_MS].
      */
     suspend fun runCommand(
         hostRef: String,
@@ -94,7 +95,7 @@ class RemoteTools(
             if (needsApproval && !approved(CommandApprovalRequest(requestId, host.id, nameOf(host), trimmed))) {
                 CommandToolResult(CommandToolStatus.DECLINED, "The user declined this command in Sushi.")
             } else {
-                execute(host, trimmed, timeoutMs)
+                execute(host, trimmed, timeoutMs.coerceIn(MIN_COMMAND_TIMEOUT_MS, MAX_COMMAND_TIMEOUT_MS))
             }
         }
         val admitted = synchronized(admission) {
@@ -238,6 +239,8 @@ class RemoteTools(
     companion object {
         const val DEFAULT_WAIT_MS = 60_000L
         const val DEFAULT_COMMAND_TIMEOUT_MS = 30_000L
+        const val MIN_COMMAND_TIMEOUT_MS = 1_000L
+        const val MAX_COMMAND_TIMEOUT_MS = 5 * 60_000L
 
         /** Longest output handed to an assistant, in characters. */
         const val MAX_OUTPUT_CHARS = 8_000

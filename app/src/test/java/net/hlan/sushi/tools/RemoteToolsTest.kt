@@ -28,6 +28,7 @@ class RemoteToolsTest {
 
     private class Backend(var connected: Boolean = true) : TerminalBackend {
         val executed = mutableListOf<String>()
+        val timeouts = mutableListOf<Long>()
         val results = mutableMapOf<String, SshCommandResult>()
         var failWith: Exception? = null
 
@@ -38,6 +39,7 @@ class RemoteToolsTest {
         ): SshCommandResult {
             failWith?.let { throw it }
             executed.add(command)
+            timeouts.add(timeoutMs)
             return results[command] ?: SshCommandResult(true, 0, "ok: $command")
         }
 
@@ -386,6 +388,19 @@ class RemoteToolsTest {
         assertEquals(CommandToolStatus.FAILED, tools.runCommand("h1", "uptime").status)
         assertEquals(CommandToolStatus.PENDING, tools.commandResult("req-1").status)
         assertTrue(backend.executed.isEmpty())
+    }
+
+    @Test
+    fun timeoutFromTheAssistant_isKeptWithinBounds() = runTest {
+        val tools = tools()
+
+        tools.runCommand("h1", "uptime", timeoutMs = -5)
+        tools.runCommand("h1", "uptime", timeoutMs = Long.MAX_VALUE)
+
+        assertEquals(
+            listOf(RemoteTools.MIN_COMMAND_TIMEOUT_MS, RemoteTools.MAX_COMMAND_TIMEOUT_MS),
+            backend.timeouts
+        )
     }
 
     @Test
