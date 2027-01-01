@@ -342,6 +342,13 @@ class RemoteToolsTest {
     }
 
     @Test
+    fun channelClosedBeforeAnExitStatus_isIncomplete() = runTest {
+        backend.results["uptime"] = SshCommandResult(false, -1, "")
+
+        assertEquals(CommandToolStatus.INCOMPLETE, tools().runCommand("h1", "uptime").status)
+    }
+
+    @Test
     fun failureDiagnostic_isRedacted() = runTest {
         backend.results["uptime"] = SshCommandResult(
             false, null, "proxy https://ops:s3cretpw@proxy.example.org refused", dispatched = false

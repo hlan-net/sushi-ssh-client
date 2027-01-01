@@ -217,7 +217,8 @@ class RemoteTools(
         runCatching { environment.recordCommand(host, command, result) }
         // No exit status from a command that did not succeed: it was cut off, usually by its
         // timeout, and did not finish as far as Sushi can tell.
-        val finished = result.success || result.exitStatus != null
+        // JSch reports -1 for a channel that closed before an exit status arrived.
+        val finished = result.success || (result.exitStatus ?: NO_EXIT_STATUS) >= 0
         return CommandToolResult(
             status = if (finished) CommandToolStatus.COMPLETED else CommandToolStatus.INCOMPLETE,
             output = outgoingOutput(command, result.message),
@@ -259,6 +260,7 @@ class RemoteTools(
         /** Room kept for the omission marker, which carries a count of up to ten digits. */
         private const val OMISSION_MARKER_CHARS = 48
 
+        private const val NO_EXIT_STATUS = -1
         private const val LOCAL_NAME = "Local shell"
         private const val UNNAMED_PREFIX = "Unnamed host"
         private const val UNNAMED_ID_CHARS = 8
